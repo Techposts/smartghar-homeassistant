@@ -6,7 +6,7 @@ exercises this module directly on a machine without Home Assistant installed.
 
 Device state (from /api/v1/devices, kind="speaker"):
     power        "on" | "standby"   standby = idle screen off, still reachable
-    active       bool               an AirPlay sender is connected
+    active       bool               a phone is connected
     playing      bool
     stall        bool               buffering
     sender       str                connected sender name, "" when none
@@ -52,8 +52,8 @@ def speaker_state(state: dict[str, Any] | None) -> str | None:
     > sender connected but not playing (paused). None when there is no
     state at all (device missing from the registry).
 
-    `active` means "an AirPlay sender is connected". A 1.2 device playing
-    radio or a URL has no sender, so a non-AirPlay `source` counts as active.
+    `active` means "a phone is connected". A 1.2 device playing
+    radio or a URL has no sender, so a non-phone `source` counts as active.
     """
     if not state:
         return None
@@ -167,7 +167,7 @@ STREAM_SOURCES = frozenset({"radio", "url", "dlna"})
 
 # Display names for source ids. Unknown ids are shown title-cased.
 SOURCE_LABELS = {
-    "airplay": "AirPlay",
+    "airplay": "Phone",
     "radio": "Radio",
     "url": "URL",
     "dlna": "DLNA",
@@ -206,7 +206,7 @@ def has_channel(info: dict[str, Any] | None) -> bool:
 
 
 def is_stream_source(state: dict[str, Any] | None) -> bool:
-    """True when a non-AirPlay source (radio / url / dlna) owns the output."""
+    """True when a non-phone source (radio / url / dlna) owns the output."""
     if not state:
         return False
     return state.get("source") in STREAM_SOURCES

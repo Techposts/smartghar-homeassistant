@@ -18,12 +18,12 @@ MP = "media_player.auvra_bedroom"
 
 
 async def test_push_during_poll_wins(hass: HomeAssistant, setup_auvra) -> None:
-    entry = await setup_auvra(V12_INFO, v12_devices(active=True, playing=False, sender="Mac"))
+    entry = await setup_auvra(V12_INFO, v12_devices(active=True, playing=False, sender="Studio phone"))
     coordinator = hass.data["smartghar"][entry.entry_id]
     assert hass.states.get(MP).state == "paused"
 
-    pushed = v12_devices(active=True, playing=True, sender="Mac")
-    stale = v12_devices(active=True, playing=False, sender="Mac")
+    pushed = v12_devices(active=True, playing=True, sender="Studio phone")
+    stale = v12_devices(active=True, playing=False, sender="Studio phone")
     real_get_devices = coordinator.client.get_devices
 
     async def get_devices_with_push():

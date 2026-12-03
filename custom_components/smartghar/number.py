@@ -52,7 +52,7 @@ async def async_setup_entry(
             entities.append(SmartGharTankSampleCount(coordinator, dev["id"]))
             entities.append(SmartGharTankLoraPower(coordinator, dev["id"]))
         elif dev.get("kind") == DEVICE_KIND_SPEAKER:
-            # Auvra: volume ceiling + AirPlay sync trim, both config knobs.
+            # Auvra: volume ceiling + sync trim, both config knobs.
             entities.append(SmartGharSpeakerMaxVolume(coordinator, dev["id"]))
             entities.append(SmartGharSpeakerOffset(coordinator, dev["id"]))
     # Auvra EQ (schema 1.2, capability `eq`): bass and treble shelves in dB.
@@ -278,10 +278,10 @@ class SmartGharSpeakerMaxVolume(_SpeakerConfigNumberBase):
 
 
 class SmartGharSpeakerOffset(_SpeakerConfigNumberBase):
-    """AirPlay sync trim in milliseconds (−250…+250, 5 ms steps).
+    """Sync trim in milliseconds (−250…+250, 5 ms steps).
 
     Nudges this speaker earlier (negative) or later (positive) relative
-    to the other AirPlay receivers in a multi-room group.
+    to the other speakers in a multi-room group.
     """
 
     _config_field = "sync_trim_ms"

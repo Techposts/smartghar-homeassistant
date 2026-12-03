@@ -1,4 +1,4 @@
-"""Media player entity — SmartGhar Auvra AirPlay 2 streamer (kind="speaker").
+"""Media player entity — SmartGhar Auvra Wi-Fi speaker streamer (kind="speaker").
 
 Auvra is a standalone hub with one device (id 1), so the entity lands on the
 hub's own HA device card and takes the device name (no entity name of its
@@ -9,8 +9,8 @@ Writes follow the integration's conventions:
   - volume / mute   → flat PUT /api/v1/devices/<id>  {"volume": 55} / {"muted": true}
   - transport       → POST /api/v1/devices/<id>/command {"cmd": "play"|…}
   - turn_off/on     → command "standby" / "wake"
-Transport commands are relayed by the firmware to the connected AirPlay
-sender (iPhone / Mac). With no sender connected the firmware answers
+Transport commands are relayed by the firmware to the connected phone
+(the sender). With no sender connected the firmware answers
 ok:false and nothing happens — logged at debug, not raised, so automations
 that fire "pause" at an idle speaker don't error.
 
@@ -371,7 +371,7 @@ class SmartGharSpeaker(CoordinatorEntity[SmartGharCoordinator], MediaPlayerEntit
             raise HomeAssistantError(f"Auvra did not answer {cmd}: {err}") from err
         if isinstance(resp, dict) and resp.get("ok") is False:
             _LOGGER.debug(
-                "Speaker %s did not act on %r (no AirPlay sender connected?)",
+                "Speaker %s did not act on %r (no phone connected?)",
                 self.entity_id, cmd,
             )
         await self.coordinator.async_request_refresh()

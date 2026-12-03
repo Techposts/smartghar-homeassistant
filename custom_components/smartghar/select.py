@@ -6,7 +6,7 @@ profile. Applies uniformly to every alert — per-alert profiles
 were dropped in rx-v2.8.0 in favor of a single global volume knob.
 
 Auvra: `channel` (stereo / left / right / mono; for a stereo pair set one
-speaker Left and one Right, then pick both in AirPlay) and `eq_preset`.
+speaker Left and one Right, then pick both in your phone's speaker list) and `eq_preset`.
 Both exist only when /api/v1/info lists the `eq` capability.
 """
 from __future__ import annotations

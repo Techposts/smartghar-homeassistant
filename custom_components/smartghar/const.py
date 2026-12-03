@@ -42,7 +42,7 @@ DEVICE_KIND_PRESENCE = "presence"
 # pump. Polled from /api/switches (NOT the tank device list); the hub runs the
 # pump automation and HA exposes manual control + telemetry.
 DEVICE_KIND_SWITCH = "switch"
-# Auvra — AirPlay 2 streamer. Standalone hub (product="auvra") presenting one
+# Auvra — Wi-Fi speaker streamer. Standalone hub (product="auvra") presenting one
 # device of this kind (id=1): transport, volume, now-playing + artwork.
 DEVICE_KIND_SPEAKER = "speaker"
 

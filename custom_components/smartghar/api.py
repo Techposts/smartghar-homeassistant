@@ -162,7 +162,7 @@ class SmartGharHubClient:
 
         Used by the Auvra speaker for transport (play / pause / play_pause /
         next / previous / stop) and power (standby / wake). Transport commands
-        are relayed to the connected AirPlay sender and come back ok:false
+        are relayed to the connected phone and come back ok:false
         when no sender is connected — that is a no-op, not an error.
 
         Schema 1.2 adds play_url {url, title?, announce?, volume?},
