@@ -344,6 +344,42 @@
           }
         }
       }
+    },
+    "bad_host": {
+      "title": "{name} refused the address {host}",
+      "description": "The speaker only answers on its IP address or its .local name, and it refused the address Home Assistant uses: {host}. Remove the integration and add it again using the speaker's IP address or its name ending in .local (for example auvra-1234.local)."
+    },
+    "confirm_refused": {
+      "title": "{name} keeps refusing requests that need a press",
+      "description": "{name} has refused repeated requests that need a press on the speaker. Actions such as turning voice on, unmuting the microphone or changing Wi-Fi need a person to hold the dial for 2 seconds, so they do not suit unattended automations. Check which automation or script keeps sending them and remove those steps, or run them yourself when you are at the speaker. This message clears after one is confirmed."
     }
+  },
+  "confirm": {
+    "title": "Confirm on {name}",
+    "message": "Hold the dial on {name} for 2 seconds to {action}.",
+    "message_unknown": "Confirm on the speaker: hold the dial on {name} for 2 seconds.",
+    "action_factory_reset": "erase everything and reset it to factory settings",
+    "action_voice_on": "turn the voice assistant on",
+    "action_mic_stream": "let the microphone stream to Home Assistant",
+    "action_unsigned_firmware": "install unsigned firmware",
+    "action_firmware_package": "install a signed firmware package or roll back",
+    "action_wifi_change": "change its saved Wi-Fi networks",
+    "action_away_settings": "change its Away settings",
+    "action_mic_unmute": "turn the microphone back on",
+    "action_voice_talk": "start listening for a voice request",
+    "action_voice_peer": "forget or change the paired voice assistant",
+    "action_host_alias": "change the extra name it answers to",
+    "unknown_action": "Confirm on the speaker"
+  },
+  "exceptions": {
+    "confirm_expired": "Not confirmed on {name} in time. Nothing changed.",
+    "confirm_expired_retry": "Not confirmed on {name} in time. Nothing changed. Try again in {wait}.",
+    "confirm_cancelled": "The request to {action} was cancelled on {name}. Nothing changed.",
+    "confirm_cancelled_retry": "The request to {action} was cancelled on {name}. Nothing changed. Try again in {wait}.",
+    "confirm_busy": "{name} is asking for something else right now. Check its screen, then try again.",
+    "confirm_too_soon": "{name} asked too recently and was not confirmed. Try again in {wait}.",
+    "confirm_too_many": "{name} has had too many requests that need a press. Try again in a few minutes.",
+    "confirm_in_progress": "{name} is already waiting for a press from an earlier request. Finish or let that one expire first.",
+    "confirm_failed": "{name} did not accept the confirmation. Nothing changed. Start the request again."
   }
 }
