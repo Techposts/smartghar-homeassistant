@@ -21,6 +21,13 @@ All notable changes to the SmartGhar Home Assistant integration. Versions follow
 
 ### Added
 
+- **Press to confirm on the Auvra.** HA now handles the speaker's "hold the dial" requests (HTTP 202) instead of reading
+  them as success. A write such as voice on, unmute, Wi-Fi or Away changes raises a notification naming the speaker and
+  the action, waits for the press, then sends the same request again with the confirmation; a refusal, expiry or too
+  many requests ends the call with a clear message and a retry time. No automatic retries, and entities show only the
+  state the speaker reports. Repairs: "refused the address" (the unit answered 421 for the host HA uses) and "keeps
+  refusing requests that need a press" (3 refusals in 10 minutes, for example an automation that triggers them).
+  Press-class actions need a person at the speaker, so they do not suit unattended automations. English and Hindi.
 - **Assist satellite on the Auvra device.** For an Auvra that reports a microphone (`/api/state` `voice.mic`), the
   integration is the Wyoming client (adapted from HA core's Wyoming integration, Apache-2.0, see `NOTICE`): one device
   holds the media player, the satellite, the pipeline and finished-speaking selects, and the voice settings. Timer

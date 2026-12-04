@@ -73,6 +73,23 @@ sensitivity, listening tone, ducking, microphone mute) are entities; push to tal
 filled?" and "pause the speaker"; untick it to undo. If HA still has a stock Wyoming entry for the unit, a Repairs
 item offers to remove it. Design: `docs/design/AUVRA_VOICE_IN_HA.md`.
 
+### Actions that need a press on the speaker
+
+A few changes on the speaker only happen when someone is at the unit: turning the voice assistant on, turning the
+microphone back on (unmute), push to talk, changing Wi-Fi networks or Away settings, the extra host name, firmware
+packages and a factory reset. The speaker answers the request with "confirm on the device" instead of doing it.
+
+- When you switch one of these from the dashboard, a notification appears ("Hold the dial on <speaker> for 2 seconds to
+  ..."). Hold the dial for 2 seconds. The service call waits (up to about 35 seconds), then finishes. If nobody
+  confirms in time, or the speaker declines, the call fails with a clear message and nothing changes. The switch shows
+  the state the speaker reports, never a guess.
+- **These actions are not suitable for unattended automations.** They need a person at the speaker to hold the dial, by
+  design, and HA never retries one by itself. After a refusal the speaker will not ask again for a few minutes, and it
+  refuses after 3 requests per address in 10 minutes. If an automation keeps hitting that limit, Repairs shows "keeps
+  refusing requests that need a press": remove those steps from the automation, or run them yourself at the speaker.
+- If the speaker refuses the address HA uses (it only answers its IP address or its `.local` name), Repairs shows
+  "refused the address": add the integration again using the IP address or the `.local` name.
+
 ## Cross-product protocol
 
 All Techposts IoT products implement the same wire contract documented in the [SmartGhar protocol spec](https://github.com/Techposts/AmbiSense/blob/v6-idf-rewrite/docs/SMARTGHAR-PROTOCOL.md). Adding a new product (RidgeSync, etc.) to this integration is a small additive PR — new `DEVICE_KIND_*`, new entity classes, new dispatch case. No coordinator or config_flow changes.
