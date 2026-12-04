@@ -15,6 +15,7 @@ from homeassistant.helpers.device_registry import DeviceInfo
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
 from .api import SmartGharApiError
+from .confirm import async_confirmed
 from .const import DEVICE_KIND_SPEAKER, MODEL_SPEAKER
 from .coordinator import SmartGharCoordinator
 from .device_info import subdevice_device_info
@@ -107,8 +108,13 @@ class SmartGharSpeakerConfigEntity(CoordinatorEntity[SmartGharCoordinator]):
         return self._capability in capabilities(info)
 
     async def _put(self, fields: dict[str, Any]) -> None:
+        async def send(confirm_id: str | None) -> dict[str, Any]:
+            return await self.coordinator.client.update_device(
+                self._device_id, fields, confirm_id
+            )
+
         try:
-            resp = await self.coordinator.client.update_device(self._device_id, fields)
+            resp = await async_confirmed(self.coordinator, send)
         except SmartGharApiError as err:
             raise HomeAssistantError(f"Auvra did not accept {fields}: {err}") from err
         if isinstance(resp, dict) and resp.get("rejected"):

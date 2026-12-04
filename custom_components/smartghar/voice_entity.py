@@ -21,6 +21,7 @@ from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
 from .api import SmartGharApiError
 from .assist_satellite import pipeline_changed_signal, voice_prefix
+from .confirm import async_confirmed
 from .const import DOMAIN
 from .coordinator import SmartGharCoordinator
 from .device_info import hub_device_info
@@ -44,9 +45,16 @@ def voice_entities_wanted(coordinator: SmartGharCoordinator) -> bool:
 
 
 async def write_voice_keys(coordinator: SmartGharCoordinator, fields: dict[str, Any]) -> None:
-    """POST /api/set, raise on a rejected key, then re-read the unit's state."""
+    """POST /api/set, raise on a rejected key, then re-read the unit's state.
+
+    Entity state is never set here: it changes when the unit reports it."""
+    async def send(confirm_id: str | None) -> dict[str, Any]:
+        return await coordinator.client.set_keys(fields, confirm_id)
+
     try:
-        resp = await coordinator.client.set_keys(fields)
+        # A press-class key (voice on, unmute, talk, ...) answers 202: the helper
+        # runs the hold-the-dial prompt and sends the same write again once granted.
+        resp = await async_confirmed(coordinator, send)
     except SmartGharApiError as err:
         raise HomeAssistantError(f"Auvra did not accept {fields}: {err}") from err
     if isinstance(resp, dict) and resp.get("rejected"):

@@ -9,7 +9,9 @@ provides a token in the config flow, every request includes it.
 from __future__ import annotations
 
 import asyncio
+import json
 import logging
+from collections.abc import Callable
 from typing import Any
 
 import aiohttp
@@ -21,7 +23,24 @@ _LOGGER = logging.getLogger(__name__)
 
 
 class SmartGharApiError(Exception):
-    """Base exception for hub API errors."""
+    """Base exception for hub API errors.
+
+    `status`, `error` and `retry_s` are read from the device's JSON error body
+    (for example 429 {"error": "too_soon", "retry_s": 240}) when there is one.
+    """
+
+    def __init__(
+        self,
+        message: str = "",
+        *,
+        status: int | None = None,
+        error: str | None = None,
+        retry_s: int | None = None,
+    ) -> None:
+        super().__init__(message)
+        self.status = status
+        self.error = error
+        self.retry_s = retry_s
 
 
 class SmartGharCannotConnect(SmartGharApiError):
@@ -30,6 +49,45 @@ class SmartGharCannotConnect(SmartGharApiError):
 
 class SmartGharInvalidAuth(SmartGharApiError):
     """Raised when the local token is rejected."""
+
+
+class SmartGharBadHost(SmartGharApiError):
+    """The device refused the address we used (421 bad_host): it only answers its IP or .local name."""
+
+
+class SmartGharConfirmRequired(SmartGharApiError):
+    """A press-class write answered 202: the request has NOT run.
+
+    Someone must hold the dial on the unit. `confirm_id` is polled with
+    get_confirm(); if `resend` is true the identical request is sent again with
+    the X-Auvra-Confirm header once the poll says granted. Subclassing the API
+    error means a caller that does not know about confirmations fails closed
+    instead of reading the 202 as success.
+    """
+
+    def __init__(self, body: dict[str, Any]) -> None:
+        self.confirm_id = str(body.get("confirm_id") or "")
+        self.action = str(body.get("action") or "")
+        self.resend = bool(body.get("resend", True))
+        self.requester = str(body.get("requester") or "")
+        try:
+            self.expires_s = max(1, int(body.get("expires_s") or 30))
+        except (TypeError, ValueError):
+            self.expires_s = 30
+        super().__init__(
+            f"Press on the speaker needed ({self.action or 'unknown action'})", status=202
+        )
+
+
+CONFIRM_HEADER = "X-Auvra-Confirm"
+
+
+def _json_or_empty(text: str) -> dict[str, Any]:
+    try:
+        data = json.loads(text)
+    except ValueError:
+        return {}
+    return data if isinstance(data, dict) else {}
 
 
 class SmartGharHubClient:
@@ -51,17 +109,56 @@ class SmartGharHubClient:
         self._session = session
         self._token = token
         self._timeout = aiohttp.ClientTimeout(total=timeout_s)
+        # Called with no arguments when the device answers 421 bad_host; the
+        # coordinator uses it to raise a repair issue (this client has no hass).
+        self.on_bad_host: Callable[[], None] | None = None
 
     @property
     def host(self) -> str:
         """Return the hub's host (IP or .local hostname)."""
         return self._base.host or ""
 
-    def _headers(self) -> dict[str, str]:
+    def _headers(self, confirm_id: str | None = None) -> dict[str, str]:
         h = {"Accept": "application/json"}
         if self._token:
             h["Authorization"] = f"Bearer {self._token}"
+        if confirm_id:
+            h[CONFIRM_HEADER] = confirm_id
         return h
+
+    async def _check(self, resp: aiohttp.ClientResponse, label: str) -> None:
+        """Raise for 401 and every status >= 400, keeping the device's error fields."""
+        if resp.status == 401:
+            raise SmartGharInvalidAuth(f"Token rejected: {label}")
+        if resp.status < 400:
+            return
+        text = await resp.text()
+        body = _json_or_empty(text)
+        error = body.get("error") if isinstance(body.get("error"), str) else None
+        try:
+            retry_s = int(body["retry_s"]) if "retry_s" in body else None
+        except (TypeError, ValueError):
+            retry_s = None
+        msg = f"HTTP {resp.status} for {label}: {text[:200]}"
+        if resp.status == 421 and error == "bad_host":
+            if self.on_bad_host is not None:
+                self.on_bad_host()
+            raise SmartGharBadHost(msg, status=421, error=error)
+        raise SmartGharApiError(msg, status=resp.status, error=error, retry_s=retry_s)
+
+    @staticmethod
+    async def _body(resp: aiohttp.ClientResponse) -> dict[str, Any] | None:
+        """The JSON reply. A 202 {"confirm": "press"} is a pending state, never a result."""
+        if resp.status == 204:
+            return None
+        data = await resp.json(content_type=None)
+        if (
+            resp.status == 202
+            and isinstance(data, dict)
+            and data.get("confirm") == "press"
+        ):
+            raise SmartGharConfirmRequired(data)
+        return data
 
     async def _get(self, path: str, params: dict[str, Any] | None = None) -> dict[str, Any]:
         url = self._base / path.lstrip("/")
@@ -69,13 +166,7 @@ class SmartGharHubClient:
             async with self._session.get(
                 url, headers=self._headers(), timeout=self._timeout, params=params
             ) as resp:
-                if resp.status == 401:
-                    raise SmartGharInvalidAuth(f"Token rejected: {url}")
-                if resp.status >= 400:
-                    text = await resp.text()
-                    raise SmartGharApiError(
-                        f"HTTP {resp.status} for {url}: {text[:200]}"
-                    )
+                await self._check(resp, str(url))
                 return await resp.json(content_type=None)
         except (aiohttp.ClientError, asyncio.TimeoutError) as err:
             raise SmartGharCannotConnect(f"Could not reach {url}: {err}") from err
@@ -94,39 +185,32 @@ class SmartGharHubClient:
         data = await self._get("/api/v1/devices")
         return data.get("devices", [])
 
-    async def _put(self, path: str, payload: dict[str, Any]) -> dict[str, Any]:
+    async def _put(
+        self, path: str, payload: dict[str, Any], confirm_id: str | None = None
+    ) -> dict[str, Any]:
         url = self._base / path.lstrip("/")
         try:
             async with self._session.put(
-                url, headers=self._headers(), json=payload, timeout=self._timeout
+                url, headers=self._headers(confirm_id), json=payload, timeout=self._timeout
             ) as resp:
-                if resp.status == 401:
-                    raise SmartGharInvalidAuth(f"Token rejected: {url}")
-                if resp.status >= 400:
-                    text = await resp.text()
-                    raise SmartGharApiError(
-                        f"HTTP {resp.status} for PUT {url}: {text[:200]}"
-                    )
-                return await resp.json(content_type=None)
+                await self._check(resp, f"PUT {url}")
+                return await self._body(resp) or {}
         except (aiohttp.ClientError, asyncio.TimeoutError) as err:
             raise SmartGharCannotConnect(f"Could not reach {url}: {err}") from err
 
-    async def _post(self, path: str, payload: dict[str, Any] | None = None) -> dict[str, Any] | None:
+    async def _post(
+        self,
+        path: str,
+        payload: dict[str, Any] | None = None,
+        confirm_id: str | None = None,
+    ) -> dict[str, Any] | None:
         url = self._base / path.lstrip("/")
         try:
             async with self._session.post(
-                url, headers=self._headers(), json=payload or {}, timeout=self._timeout
+                url, headers=self._headers(confirm_id), json=payload or {}, timeout=self._timeout
             ) as resp:
-                if resp.status == 401:
-                    raise SmartGharInvalidAuth(f"Token rejected: {url}")
-                if resp.status >= 400:
-                    text = await resp.text()
-                    raise SmartGharApiError(
-                        f"HTTP {resp.status} for POST {url}: {text[:200]}"
-                    )
-                if resp.status == 204:
-                    return None
-                return await resp.json(content_type=None)
+                await self._check(resp, f"POST {url}")
+                return await self._body(resp)
         except (aiohttp.ClientError, asyncio.TimeoutError) as err:
             raise SmartGharCannotConnect(f"Could not reach {url}: {err}") from err
 
@@ -139,20 +223,19 @@ class SmartGharHubClient:
             async with self._session.post(
                 url, headers=self._headers(), timeout=self._timeout
             ) as resp:
-                if resp.status == 401:
-                    raise SmartGharInvalidAuth(f"Token rejected: {url}")
-                if resp.status >= 400:
-                    text = await resp.text()
-                    raise SmartGharApiError(f"HTTP {resp.status} for POST {url}: {text[:200]}")
-                if resp.status == 204:
-                    return None
-                return await resp.json(content_type=None)
+                await self._check(resp, f"POST {url}")
+                return await self._body(resp)
         except (aiohttp.ClientError, asyncio.TimeoutError) as err:
             raise SmartGharCannotConnect(f"Could not reach {url}: {err}") from err
 
-    async def update_device(self, device_id: int, fields: dict[str, Any]) -> dict[str, Any]:
-        """Edit one or more device config fields. Maps to PUT /api/v1/devices/<id>."""
-        return await self._put(f"/api/v1/devices/{device_id}", fields)
+    async def update_device(
+        self, device_id: int, fields: dict[str, Any], confirm_id: str | None = None
+    ) -> dict[str, Any]:
+        """Edit one or more device config fields. Maps to PUT /api/v1/devices/<id>.
+
+        May raise SmartGharConfirmRequired (202) for a press-class key; pass the
+        granted `confirm_id` to send the identical request again."""
+        return await self._put(f"/api/v1/devices/{device_id}", fields, confirm_id)
 
     async def device_command(
         self, device_id: int, cmd: str, params: dict[str, Any] | None = None
@@ -210,12 +293,21 @@ class SmartGharHubClient:
         """
         return await self._get("/api/state")
 
-    async def set_keys(self, fields: dict[str, Any]) -> dict[str, Any]:
+    async def set_keys(
+        self, fields: dict[str, Any], confirm_id: str | None = None
+    ) -> dict[str, Any]:
         """Write legacy settings. POST /api/set {"key": value, ...}.
 
         Answers {"ok": bool, "rejected": [key, ...]} (same shape as the v1 PUT).
+        May raise SmartGharConfirmRequired (202); pass the granted `confirm_id`
+        to send the identical request again.
         """
-        return await self._post("/api/set", fields) or {}
+        return await self._post("/api/set", fields, confirm_id) or {}
+
+    async def get_confirm(self, confirm_id: str) -> dict[str, Any]:
+        """Poll a press confirmation. GET /api/v1/confirm/<id> ->
+        {state: waiting|granted|done|expired|cancelled, expires_s, retry_s?}."""
+        return await self._get(f"/api/v1/confirm/{confirm_id}")
 
     async def get_led(self) -> dict[str, Any]:
         """Hub LED config — count, brightness, per-tank colors."""

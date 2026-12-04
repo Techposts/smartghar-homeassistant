@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+from collections import deque
 from typing import Any
 
 import aiohttp
@@ -24,6 +25,7 @@ from homeassistant.helpers.event import async_track_time_interval
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 
 from .api import SmartGharApiError, SmartGharCannotConnect, SmartGharHubClient
+from .confirm import async_clear_bad_host, async_raise_bad_host
 from .const import DOMAIN, PUMP_HISTORY_SCAN_INTERVAL, SCAN_INTERVAL, SWITCH_SCAN_INTERVAL
 from .pump_history import run_day, run_litres
 
@@ -50,6 +52,12 @@ class SmartGharCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         )
         self.client = client
         self.hub_id = hub_id
+        # Press-to-confirm (confirm.py): one prompt at a time, and the times of
+        # recent 429 too_many answers (a repair issue at three in ten minutes).
+        self.confirm_lock = asyncio.Lock()
+        self.confirm_refusals: deque[float] = deque()
+        # 421 bad_host from any request: the unit refuses the address we use.
+        client.on_bad_host = lambda: async_raise_bad_host(hass, self)
         self._ws_task: asyncio.Task | None = None
         self._ws_connected: bool = False
         self._ws_path: str | None = None
@@ -86,6 +94,7 @@ class SmartGharCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             raise UpdateFailed(f"Hub {self.hub_id} unreachable: {err}") from err
         except SmartGharApiError as err:
             raise UpdateFailed(f"Hub {self.hub_id} API error: {err}") from err
+        async_clear_bad_host(self.hass, self.hub_id)
 
         led: dict[str, Any] = {}
         try:
