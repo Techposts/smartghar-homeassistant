@@ -158,6 +158,13 @@ class SmartGharHubClient:
             and data.get("confirm") == "press"
         ):
             raise SmartGharConfirmRequired(data)
+        if resp.status == 202:
+            # Fail closed: every Auvra 202 is a press-to-confirm. Anything else is not a result.
+            raise SmartGharApiError(
+                "Unexpected 202 reply without a press-to-confirm",
+                status=202,
+                error="unexpected_202",
+            )
         return data
 
     async def _get(self, path: str, params: dict[str, Any] | None = None) -> dict[str, Any]:

@@ -21,7 +21,7 @@ from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
 from .api import SmartGharApiError
 from .assist_satellite import pipeline_changed_signal, voice_prefix
-from .confirm import async_confirmed
+from .confirm import async_confirmed, field_keys
 from .const import DOMAIN
 from .coordinator import SmartGharCoordinator
 from .device_info import hub_device_info
@@ -56,10 +56,12 @@ async def write_voice_keys(coordinator: SmartGharCoordinator, fields: dict[str, 
         # runs the hold-the-dial prompt and sends the same write again once granted.
         resp = await async_confirmed(coordinator, send)
     except SmartGharApiError as err:
-        raise HomeAssistantError(f"Auvra did not accept {fields}: {err}") from err
+        raise HomeAssistantError(
+            f"Auvra did not accept {field_keys(fields)}: {err}"
+        ) from err
     if isinstance(resp, dict) and resp.get("rejected"):
         raise HomeAssistantError(
-            f"Auvra rejected {', '.join(map(str, resp['rejected']))}: {fields}"
+            f"Auvra rejected {', '.join(map(str, resp['rejected']))}"
         )
     await coordinator.async_request_refresh()
 

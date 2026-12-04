@@ -109,6 +109,11 @@ def prompt_message(name: str, action: str, texts: dict[str, str] | None = None) 
     return (texts.get("message") or EN["message"]).format(name=name, action=phrase)
 
 
+def field_keys(fields: dict[str, Any]) -> str:
+    """The written keys only, never their values (a value can be a signed URL)."""
+    return ", ".join(sorted(map(str, fields))) or "nothing"
+
+
 def format_wait(seconds: int | None) -> str:
     """'45 s' under 90 s, else whole minutes rounded up: 'Try again in 5 min'."""
     if not seconds or seconds <= 0:

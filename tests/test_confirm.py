@@ -106,10 +106,41 @@ async def test_202_press_is_pending_not_success(hass, aioclient_mock):
     )
 
 
-async def test_other_202_and_2xx_stay_success(hass, aioclient_mock):
+async def test_unexpected_202_fails_closed(hass, aioclient_mock):
+    # Every Auvra 202 is a press-to-confirm; any other 202 is an error, never a result.
     aioclient_mock.post(f"{BASE}/api/set", status=202, json={"ok": True})
     client = SmartGharHubClient(HOST, async_get_clientsession(hass))
+    with pytest.raises(SmartGharApiError) as err:
+        await client.set_keys({"x": 1})
+    assert not isinstance(err.value, SmartGharConfirmRequired)
+    assert (err.value.status, err.value.error) == (202, "unexpected_202")
+
+
+async def test_2xx_stays_success(hass, aioclient_mock):
+    aioclient_mock.post(f"{BASE}/api/set", status=200, json={"ok": True})
+    client = SmartGharHubClient(HOST, async_get_clientsession(hass))
     assert await client.set_keys({"x": 1}) == {"ok": True}
+
+
+def test_field_keys_never_shows_values():
+    fields = {"url": "https://cdn.example/a.mp3?sig=SECRET123", "volume": 40}
+    text = confirm.field_keys(fields)
+    assert text == "url, volume"
+    assert "SECRET123" not in text and "40" not in text
+
+
+async def test_refused_write_message_names_keys_not_values(hass, setup_auvra):
+    await setup_auvra(V12_INFO, v12_devices(), state=_state())
+    with patch(
+        "custom_components.smartghar.api.SmartGharHubClient.set_keys",
+        side_effect=SmartGharApiError("HTTP 400 for /api/set: bad", status=400, error="bad"),
+    ), pytest.raises(HomeAssistantError) as err:
+        await hass.services.async_call(
+            "switch", "turn_on", {"entity_id": _eid(hass, "switch", "mic_mute")}, blocking=True
+        )
+    msg = str(err.value)
+    assert "mic_mute" in msg
+    assert "{" not in msg and "True" not in msg and "False" not in msg
 
 
 async def test_error_fields_are_kept(hass, aioclient_mock):
