@@ -1,6 +1,5 @@
 {
   "name": "SmartGhar",
   "render_readme": true,
-  "homeassistant": "2024.1.0",
-  "country": ["IN"]
+  "homeassistant": "2026.3.0"
 }

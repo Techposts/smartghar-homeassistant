@@ -25,14 +25,23 @@ Most consumer IoT integrations require a vendor cloud account, OAuth dance, and 
 
 ## Quick install
 
-```
-1. HACS → Integrations → ⋮ → Custom repositories
-2. URL: https://github.com/Techposts/smartghar-homeassistant
-   Category: Integration → Add → Download
-3. Settings → System → Restart Home Assistant
-4. Auto-discovery fires; click "Configure" on the discovered hub
-   (or Settings → Devices & Services → Add Integration → SmartGhar)
-```
+**Home Assistant 2026.11 or newer** (SmartGhar from the built-in Marketplace):
+
+[![Open your Home Assistant instance and open this repository in the Marketplace.](https://my.home-assistant.io/badges/marketplace_repository.svg)](https://my.home-assistant.io/redirect/marketplace_repository/?owner=Techposts&repository=smartghar-homeassistant&category=integration)
+
+**Home Assistant 2026.3 to 2026.10** (with HACS installed):
+
+[![Open your Home Assistant instance and open this repository in HACS.](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=Techposts&repository=smartghar-homeassistant&category=integration)
+
+1. Tap the button for your version. It opens your own Home Assistant with this repository filled in.
+2. Select **Install** (Marketplace) or **Download** and restart Home Assistant (HACS).
+3. SmartGhar devices on your network are discovered automatically: select **Configure** on the discovered device
+   (or Settings → Devices & Services → Add Integration → SmartGhar).
+
+Without a button: add `https://github.com/Techposts/smartghar-homeassistant` as a custom repository, category
+**Integration**, in the Marketplace or in HACS.
+
+Needs Home Assistant 2026.3 or newer.
 
 For details + troubleshooting, see the **[Installation page in the wiki →](https://github.com/Techposts/smartghar-homeassistant/wiki/Installation)**.
 

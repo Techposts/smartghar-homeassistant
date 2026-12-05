@@ -2,6 +2,17 @@
 
 All notable changes to the SmartGhar Home Assistant integration. Versions follow [SemVer](https://semver.org).
 
+## v0.13.2 — one-tap install
+
+### Changed
+
+- **Install**: the README has My Home Assistant buttons that open this repository in your own Home Assistant, in
+  the built-in Marketplace (2026.11 and newer) or in HACS (older versions), so there is no URL to copy.
+- **Catalog listing**: no longer limited to India (`country` removed from `hacs.json`). The integration talks to
+  devices on the local network and works in any country; SmartGhar devices such as AmbiSense are used worldwide.
+- **Minimum Home Assistant version**: 2026.3.0. The integration's own icon (`brand/`) needs 2026.3 or newer; the
+  test suite runs on 2026.10.
+
 ## v0.13.1 — TankSync Pump Switch: on/off shows at once
 
 ### Fixed
