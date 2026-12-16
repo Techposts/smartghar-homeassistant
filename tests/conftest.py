@@ -76,6 +76,7 @@ def mock_device(
     aioclient_mock.post(f"{BASE}/api/set", json={"ok": True, "rejected": []})
     aioclient_mock.put(f"{BASE}/api/v1/devices/1", json={"ok": True, "rejected": []})
     aioclient_mock.post(f"{BASE}/api/v1/devices/1/command", json={"ok": True})
+    aioclient_mock.post(f"{BASE}/api/v1/push", json={"ok": True})  # PixelDisplay slots
 
 
 def calls(aioclient_mock: AiohttpClientMocker, method: str, path: str) -> list[Any]:
