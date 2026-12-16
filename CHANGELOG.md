@@ -2,6 +2,16 @@
 
 All notable changes to the SmartGhar Home Assistant integration. Versions follow [SemVer](https://semver.org).
 
+## Unreleased - PixelDisplay (unverified on hardware)
+
+### Added
+
+- **PixelDisplay (HUB75 64x32 smart display)**: capability-gated brightness, auto brightness, screen, app, rotation,
+  theme, message, clear, presence, temperature, humidity, illuminance, fault and status entities, plus touch and dial
+  event entities. Services `display_message`, `display_clear`, `display_push`, and an options field that feeds chosen
+  HA entities into the display's data slots. See `custom_components/smartghar/DISPLAY_SUPPORT.md`. Written to the draft
+  API spec; no firmware exists yet, so none of it has run against a real display.
+
 ## v0.14.0 — Pump history and time rules
 
 ### Added
