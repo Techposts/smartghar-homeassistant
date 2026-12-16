@@ -10,6 +10,7 @@ firmware Phase 1.2 exposes the write endpoints.
 from __future__ import annotations
 
 import logging
+from dataclasses import dataclass
 from typing import Any
 
 from homeassistant.components.sensor import (
@@ -21,6 +22,7 @@ from homeassistant.components.sensor import (
 )
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import (
+    LIGHT_LUX,
     PERCENTAGE,
     SIGNAL_STRENGTH_DECIBELS_MILLIWATT,
     EntityCategory,
@@ -50,6 +52,15 @@ from .const import (
 )
 from .coordinator import SmartGharCoordinator
 from .device_info import hub_device_info, subdevice_device_info, switch_device_info
+from .display_entity import SmartGharDisplayEntity, display_ids_with
+from .display_logic import (
+    CAP_DISPLAY,
+    CAP_HUMIDITY,
+    CAP_ILLUMINANCE,
+    CAP_PRESENCE,
+    CAP_TEMPERATURE,
+    as_number,
+)
 from .pump_sensor import pump_sensors_for
 from .serial_entity import SmartGharSerialNodeEntity, async_add_serial_nodes
 from .usage_sensor import (
@@ -294,6 +305,14 @@ async def async_setup_entry(
             entities.append(
                 SmartGharSwitchSensor(coordinator, desc, sw["address"], field, scale)
             )
+
+    # PixelDisplay readouts. Each exists only with its capability and a value
+    # key in state (a unit without the part leaves the key out).
+    for desc in DISPLAY_SENSORS:
+        for device_id in display_ids_with(
+            coordinator, desc.capability, state_key=desc.state_key
+        ):
+            entities.append(SmartGharDisplaySensor(coordinator, device_id, desc))
 
     entities.extend(pump_sensors_for(coordinator))
 
@@ -784,3 +803,80 @@ def _async_setup_serial_sensors(hass, entry, async_add_entities) -> None:
         return [SmartGharSerialSensor(coordinator, node.node_id, d) for d in descs]
 
     async_add_serial_nodes(coordinator, async_add_entities, factory)
+
+
+# ─── PixelDisplay sensors (capability-gated; unverified on hardware) ──────────
+
+STATUS_ICONS = [
+    "none", "provisioning", "connecting", "ha_unreachable",
+    "listening", "mic_muted", "updating", "fault",
+]
+
+
+@dataclass(frozen=True, kw_only=True)
+class DisplaySensorDescription(SensorEntityDescription):
+    capability: str
+    state_key: str
+
+
+DISPLAY_SENSORS: tuple[DisplaySensorDescription, ...] = (
+    DisplaySensorDescription(
+        key="temperature", translation_key="display_temperature",
+        capability=CAP_TEMPERATURE, state_key="temperature_c",
+        device_class=SensorDeviceClass.TEMPERATURE,
+        native_unit_of_measurement=UnitOfTemperature.CELSIUS,
+        state_class=SensorStateClass.MEASUREMENT, suggested_display_precision=1,
+    ),
+    DisplaySensorDescription(
+        key="humidity", translation_key="display_humidity",
+        capability=CAP_HUMIDITY, state_key="humidity_pct",
+        device_class=SensorDeviceClass.HUMIDITY,
+        native_unit_of_measurement=PERCENTAGE,
+        state_class=SensorStateClass.MEASUREMENT, suggested_display_precision=0,
+    ),
+    DisplaySensorDescription(
+        key="illuminance", translation_key="display_illuminance",
+        capability=CAP_ILLUMINANCE, state_key="illuminance_lx",
+        device_class=SensorDeviceClass.ILLUMINANCE,
+        native_unit_of_measurement=LIGHT_LUX,
+        state_class=SensorStateClass.MEASUREMENT, suggested_display_precision=0,
+    ),
+    DisplaySensorDescription(
+        key="presence_nearest", translation_key="display_presence_nearest",
+        capability=CAP_PRESENCE, state_key="presence_nearest_cm",
+        device_class=SensorDeviceClass.DISTANCE,
+        native_unit_of_measurement=UnitOfLength.CENTIMETERS,
+        state_class=SensorStateClass.MEASUREMENT, suggested_display_precision=0,
+        entity_category=EntityCategory.DIAGNOSTIC,
+    ),
+    DisplaySensorDescription(
+        key="status_icon", translation_key="display_status_icon",
+        capability=CAP_DISPLAY, state_key="status_icon",
+        device_class=SensorDeviceClass.ENUM, options=STATUS_ICONS,
+        entity_category=EntityCategory.DIAGNOSTIC,
+    ),
+)
+
+
+class SmartGharDisplaySensor(SmartGharDisplayEntity, SensorEntity):
+    """One readout of the display's state (see DISPLAY_SENSORS)."""
+
+    entity_description: DisplaySensorDescription
+
+    def __init__(
+        self,
+        coordinator: SmartGharCoordinator,
+        device_id: int,
+        description: DisplaySensorDescription,
+    ) -> None:
+        self._key = description.key
+        self._capability = description.capability
+        super().__init__(coordinator, device_id)
+        self.entity_description = description
+
+    @property
+    def native_value(self) -> float | str | None:
+        raw = self._state.get(self.entity_description.state_key)
+        if self.entity_description.device_class == SensorDeviceClass.ENUM:
+            return raw if raw in STATUS_ICONS else None
+        return as_number(raw)

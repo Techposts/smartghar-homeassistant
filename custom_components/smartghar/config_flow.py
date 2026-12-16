@@ -28,12 +28,14 @@ from .api import (
 )
 from .const import (
     CONF_CONNECTION,
+    CONF_DISPLAY_FEEDS,
     CONF_HUB_ID,
     CONF_LOCAL_TOKEN,
     CONF_SERIAL_PORT,
     CONNECTION_USB,
     DOMAIN,
 )
+from .display_logic import format_feed_slots, parse_feed_slots
 from .serial_link import (
     SerialCoordinatorLink,
     SerialLinkError,
@@ -270,11 +272,18 @@ class SmartGharOptionsFlow(config_entries.OptionsFlow):
     """Voice options. Both checkboxes default ON; unticking undoes them."""
 
     async def async_step_init(self, user_input: dict[str, Any] | None = None) -> FlowResult:
-        if user_input is not None:
-            return self.async_create_entry(data=user_input)
-
         coordinator = self.hass.data.get(DOMAIN, {}).get(self.config_entry.entry_id)
         opts = self.config_entry.options
+        errors: dict[str, str] = {}
+        if user_input is not None and CONF_DISPLAY_FEEDS in user_input:
+            # PixelDisplay: the multi-line text becomes the stored slot list.
+            feeds, bad_lines = parse_feed_slots(user_input[CONF_DISPLAY_FEEDS])
+            if bad_lines:
+                errors[CONF_DISPLAY_FEEDS] = "invalid_feeds"
+            else:
+                user_input = {**user_input, CONF_DISPLAY_FEEDS: feeds}
+        if user_input is not None and not errors:
+            return self.async_create_entry(data=user_input)
         schema: dict[Any, Any] = {
             vol.Optional(
                 CONF_VOICE_READY, default=opts.get(CONF_VOICE_READY, True)
@@ -289,4 +298,13 @@ class SmartGharOptionsFlow(config_entries.OptionsFlow):
             schema[
                 vol.Optional(CONF_ARRIVAL_TIMES, default=opts.get(CONF_ARRIVAL_TIMES, ""))
             ] = str
-        return self.async_show_form(step_id="init", data_schema=vol.Schema(schema))
+        if info.get("product") == "pixeldisplay":
+            current = (
+                user_input[CONF_DISPLAY_FEEDS]
+                if user_input is not None
+                else format_feed_slots(opts.get(CONF_DISPLAY_FEEDS))
+            )
+            schema[vol.Optional(CONF_DISPLAY_FEEDS, default=current)] = str
+        return self.async_show_form(
+            step_id="init", data_schema=vol.Schema(schema), errors=errors
+        )

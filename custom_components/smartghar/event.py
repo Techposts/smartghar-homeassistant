@@ -17,6 +17,15 @@ from homeassistant.helpers.update_coordinator import CoordinatorEntity
 from .const import DEVICE_KIND_TANK, DOMAIN, MODEL_TANK
 from .coordinator import SmartGharCoordinator
 from .device_info import subdevice_device_info
+from .display_entity import SmartGharDisplayEntity, display_ids_with
+from .display_logic import (
+    CAP_DIAL,
+    CAP_TOUCH,
+    DIAL_EVENT_TYPES,
+    TOUCH_EVENT_TYPES,
+    input_event,
+    input_seq,
+)
 
 # Minimum jump in % between polls to count as a "fill" rather than noise.
 FILL_THRESHOLD_PCT = 5.0
@@ -32,6 +41,10 @@ async def async_setup_entry(
     for dev in coordinator.devices:
         if dev.get("kind") == DEVICE_KIND_TANK:
             entities.append(SmartGharFillEvent(coordinator, dev["id"]))
+    for device_id in display_ids_with(coordinator, CAP_TOUCH):
+        entities.append(SmartGharDisplayInputEvent(coordinator, device_id, "touch"))
+    for device_id in display_ids_with(coordinator, CAP_DIAL):
+        entities.append(SmartGharDisplayInputEvent(coordinator, device_id, "dial"))
     async_add_entities(entities)
 
 
@@ -104,4 +117,44 @@ class SmartGharFillEvent(CoordinatorEntity[SmartGharCoordinator], EventEntity):
             )
 
         self._last_level = level
+        super()._handle_coordinator_update()
+
+
+class SmartGharDisplayInputEvent(SmartGharDisplayEntity, EventEntity):
+    """Touch pads or dial of a PixelDisplay, as HA events.
+
+    The device bumps state.last_input.seq and pushes a normal `event` frame; the
+    coordinator already merges it, so this entity fires when `seq` changes. A
+    client that only polls (30 s) misses inputs: the WebSocket is required.
+    The baseline is seeded when the entity is added, so a restart of HA does not
+    replay the last input. Unverified on hardware.
+    """
+
+    def __init__(
+        self, coordinator: SmartGharCoordinator, device_id: int, kind: str
+    ) -> None:
+        self._kind = kind
+        self._key = kind
+        self._capability = CAP_TOUCH if kind == "touch" else CAP_DIAL
+        self._attr_translation_key = f"display_{kind}"
+        self._attr_event_types = list(
+            TOUCH_EVENT_TYPES if kind == "touch" else DIAL_EVENT_TYPES
+        )
+        self._attr_icon = "mdi:gesture-tap" if kind == "touch" else "mdi:rotate-right"
+        self._last_seq: int | None = None
+        super().__init__(coordinator, device_id)
+
+    async def async_added_to_hass(self) -> None:
+        await super().async_added_to_hass()
+        self._last_seq = input_seq(self._state.get("last_input"))
+
+    @callback
+    def _handle_coordinator_update(self) -> None:
+        last = self._state.get("last_input")
+        seq = input_seq(last)
+        if seq is not None and seq != self._last_seq:
+            self._last_seq = seq
+            parsed = input_event(last)
+            if parsed is not None and parsed[0] == self._kind:
+                self._trigger_event(parsed[1], {"seq": seq, "src": last.get("src")})
         super()._handle_coordinator_update()

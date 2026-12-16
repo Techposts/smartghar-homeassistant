@@ -26,7 +26,13 @@ from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, Upda
 
 from .api import SmartGharApiError, SmartGharCannotConnect, SmartGharHubClient
 from .confirm import async_clear_bad_host, async_raise_bad_host
-from .const import DOMAIN, PUMP_HISTORY_SCAN_INTERVAL, SCAN_INTERVAL, SWITCH_SCAN_INTERVAL
+from .const import (
+    DOMAIN,
+    PUMP_HISTORY_SCAN_INTERVAL,
+    SCAN_INTERVAL,
+    SWITCH_SCAN_INTERVAL,
+    VOICE_PRODUCTS,
+)
 from .pump_history import run_day, run_litres
 
 _LOGGER = logging.getLogger(__name__)
@@ -124,7 +130,7 @@ class SmartGharCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         # Anything but a voice block (404 on TankSync hubs and older Auvra
         # firmware, an odd reply) just means "no voice".
         voice: dict[str, Any] = {}
-        if info.get("product") == "auvra":
+        if info.get("product") in VOICE_PRODUCTS:
             try:
                 state = await self.client.get_state()
             except (SmartGharApiError, SmartGharCannotConnect) as err:

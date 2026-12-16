@@ -45,6 +45,9 @@ DEVICE_KIND_SWITCH = "switch"
 # Auvra — Wi-Fi speaker streamer. Standalone hub (product="auvra") presenting one
 # device of this kind (id=1): transport, volume, now-playing + artwork.
 DEVICE_KIND_SPEAKER = "speaker"
+# PixelDisplay — HUB75 64x32 smart display. Standalone hub (product="pixeldisplay")
+# presenting one device of this kind (id=1): panel, apps, message, touch/dial.
+DEVICE_KIND_DISPLAY = "display"
 
 # Config keys
 CONF_HUB_ID = "hub_id"
@@ -61,6 +64,7 @@ CONNECTION_USB = "usb"
 MODEL_HUB_TANKSYNC = "TankSync Hub"
 MODEL_HUB_AMBISENSE = "AmbiSense Hub"
 MODEL_HUB_AUVRA = "Auvra"
+MODEL_HUB_PIXELDISPLAY = "PixelDisplay"
 MODEL_HUB_GENERIC = "SmartGhar Hub"
 
 MODEL_TANK = "TankSync TX (Tank)"
@@ -69,6 +73,14 @@ MODEL_SWITCH = "SmartGhar Smart Switch"
 # Only used if an Auvra ever reports topology="hub"; standalone collapses the
 # speaker onto the hub card, whose model comes from hub_model_for_product().
 MODEL_SPEAKER = "Auvra"
+# Same rule for the display: standalone collapses it onto the hub card.
+MODEL_DISPLAY = "PixelDisplay"
+
+# Products whose /api/state carries the Auvra-shaped `voice` block.
+VOICE_PRODUCTS = ("auvra", "pixeldisplay")
+
+# Config-entry option: the display's HA-entity -> data-slot feed mapping.
+CONF_DISPLAY_FEEDS = "display_feeds"
 
 
 def hub_model_for_product(product: str | None) -> str:
@@ -82,4 +94,6 @@ def hub_model_for_product(product: str | None) -> str:
         return MODEL_HUB_AMBISENSE
     if product == "auvra":
         return MODEL_HUB_AUVRA
+    if product == "pixeldisplay":
+        return MODEL_HUB_PIXELDISPLAY
     return MODEL_HUB_GENERIC

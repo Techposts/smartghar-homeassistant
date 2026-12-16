@@ -27,6 +27,8 @@ from .const import (
 )
 from .coordinator import SmartGharCoordinator
 from .device_info import hub_device_info, subdevice_device_info
+from .display_entity import SmartGharDisplayEntity, display_ids_with
+from .display_logic import CAP_APPS, CAP_DISPLAY, CAP_TEMPERATURE, as_number
 from .speaker_entity import SmartGharSpeakerConfigEntity, speaker_ids_with
 from .speaker_logic import CAP_ANNOUNCE, CAP_EQ, eq_range_db
 from .voice_entity import (
@@ -42,8 +44,9 @@ async def async_setup_entry(
 ) -> None:
     coordinator: SmartGharCoordinator = hass.data[DOMAIN][entry.entry_id]
     entities: list[NumberEntity] = []
-    # Hub-level: LED brightness slider.
-    entities.append(SmartGharHubLedBrightness(coordinator))
+    # Hub-level: LED brightness slider (the display's brightness is its own entity).
+    if coordinator.info.get("product") != "pixeldisplay":
+        entities.append(SmartGharHubLedBrightness(coordinator))
     # Per-tank: capacity slider + diagnostic power-tuning numbers.
     for dev in coordinator.devices:
         if dev.get("kind") == DEVICE_KIND_TANK:
@@ -65,6 +68,9 @@ async def async_setup_entry(
         entities.append(SmartGharSpeakerAnnounceMinVolume(coordinator, device_id))
     for device_id in speaker_ids_with(coordinator, CAP_ANNOUNCE, "announce_duck_db"):
         entities.append(SmartGharSpeakerAnnounceDuck(coordinator, device_id))
+    for cls in DISPLAY_NUMBERS:
+        for device_id in display_ids_with(coordinator, cls._capability, config_key=cls._config_key):
+            entities.append(cls(coordinator, device_id))
     entities.extend(VoiceNumber(coordinator, s) for s in voice_settings_for(coordinator, "number"))
     async_add_entities(entities)
 
@@ -434,3 +440,98 @@ class SmartGharSpeakerAnnounceDuck(_SpeakerAnnounceNumberBase):
     _attr_native_max_value = 40
     _attr_native_unit_of_measurement = "dB"
     _attr_icon = "mdi:volume-low"
+
+
+# ─── PixelDisplay numbers (capability-gated; unverified on hardware) ──────────
+
+
+class _DisplayNumber(SmartGharDisplayEntity, NumberEntity):
+    """A numeric display setting, read from state/config[`_field`] and written
+    with the flat PUT {`_put_key`: value}."""
+
+    _field: str = ""
+    _put_key: str = ""
+    _config_key: str | None = None  # also require this key in v1 config
+    _as_int = True
+
+    @property
+    def native_value(self) -> float | None:
+        return as_number(self._value(self._field))
+
+    async def async_set_native_value(self, value: float) -> None:
+        await self._put({self._put_key: int(round(value)) if self._as_int else round(value, 1)})
+
+
+class SmartGharDisplayBrightness(_DisplayNumber):
+    """Panel brightness 1-100 %. Setting it switches the display to manual."""
+
+    _key = "brightness"
+    _capability = CAP_DISPLAY
+    _field = _put_key = "brightness"
+    _attr_translation_key = "display_brightness"
+    _attr_native_min_value = 1
+    _attr_native_max_value = 100
+    _attr_native_step = 1
+    _attr_native_unit_of_measurement = "%"
+    _attr_mode = NumberMode.SLIDER
+    _attr_icon = "mdi:brightness-6"
+
+
+class SmartGharDisplayDwell(_DisplayNumber):
+    """Default seconds each app stays on the panel."""
+
+    _key = "dwell_s"
+    _capability = CAP_APPS
+    _config_key = "dwell_s"
+    _field = _put_key = "dwell_s"
+    _attr_translation_key = "display_dwell"
+    _attr_entity_category = EntityCategory.CONFIG
+    _attr_entity_registry_enabled_default = False
+    _attr_native_min_value = 2
+    _attr_native_max_value = 300
+    _attr_native_step = 1
+    _attr_native_unit_of_measurement = "s"
+    _attr_icon = "mdi:timer-sand"
+
+
+class SmartGharDisplaySleepAfter(_DisplayNumber):
+    """Minutes with nobody around before the panel sleeps (0 = never)."""
+
+    _key = "sleep_after_min"
+    _capability = CAP_DISPLAY
+    _config_key = "sleep_after_min"
+    _field = _put_key = "sleep_after_min"
+    _attr_translation_key = "display_sleep_after"
+    _attr_entity_category = EntityCategory.CONFIG
+    _attr_entity_registry_enabled_default = False
+    _attr_native_min_value = 0
+    _attr_native_max_value = 240
+    _attr_native_step = 1
+    _attr_native_unit_of_measurement = "min"
+    _attr_icon = "mdi:sleep"
+
+
+class SmartGharDisplayTempOffset(_DisplayNumber):
+    """Calibration for the on-board temperature sensor (it runs warm)."""
+
+    _key = "temp_offset"
+    _capability = CAP_TEMPERATURE
+    _config_key = "temp_offset_c"
+    _field = _put_key = "temp_offset_c"
+    _as_int = False
+    _attr_translation_key = "display_temp_offset"
+    _attr_entity_category = EntityCategory.CONFIG
+    _attr_entity_registry_enabled_default = False
+    _attr_native_min_value = -5.0
+    _attr_native_max_value = 5.0
+    _attr_native_step = 0.1
+    _attr_native_unit_of_measurement = "\u00b0C"
+    _attr_icon = "mdi:thermometer-lines"
+
+
+DISPLAY_NUMBERS: tuple[type[_DisplayNumber], ...] = (
+    SmartGharDisplayBrightness,
+    SmartGharDisplayDwell,
+    SmartGharDisplaySleepAfter,
+    SmartGharDisplayTempOffset,
+)

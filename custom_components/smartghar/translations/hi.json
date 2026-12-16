@@ -30,6 +30,18 @@
       },
       "pump_last_run": {
         "name": "पंप की आखिरी चलाई"
+      },
+      "display_temperature": {
+        "name": "तापमान"
+      },
+      "display_humidity": {
+        "name": "नमी"
+      },
+      "display_illuminance": {
+        "name": "रोशनी"
+      },
+      "display_presence_nearest": {
+        "name": "सामने कितनी दूर"
       }
     },
     "switch": {
@@ -47,6 +59,18 @@
       },
       "wyoming_advertise": {
         "name": "स्टॉक Wyoming को दिखाएँ"
+      },
+      "display_screen": {
+        "name": "स्क्रीन"
+      },
+      "display_brightness_auto": {
+        "name": "अपने-आप चमक"
+      },
+      "display_rotate": {
+        "name": "ऐप बदलते रहें"
+      },
+      "display_touch_actions": {
+        "name": "टच से पैनल चले"
       }
     },
     "select": {
@@ -89,16 +113,50 @@
           "aggressive": "तेज़",
           "relaxed": "आराम से"
         }
+      },
+      "display_app": {
+        "name": "ऐप"
+      },
+      "display_theme": {
+        "name": "थीम"
       }
     },
     "number": {
       "duck_db": {
         "name": "संगीत धीमा करने की गहराई"
+      },
+      "display_brightness": {
+        "name": "चमक"
+      },
+      "display_dwell": {
+        "name": "हर ऐप के सेकंड"
+      },
+      "display_sleep_after": {
+        "name": "पैनल इतनी देर बाद सोए"
+      },
+      "display_temp_offset": {
+        "name": "तापमान सुधार"
       }
     },
     "button": {
       "voice_talk": {
         "name": "बोलें"
+      },
+      "display_clear": {
+        "name": "संदेश हटाएं"
+      }
+    },
+    "binary_sensor": {
+      "display_fault": {
+        "name": "खराबी"
+      },
+      "display_time_problem": {
+        "name": "घड़ी सेट नहीं"
+      }
+    },
+    "text": {
+      "display_message": {
+        "name": "संदेश"
       }
     }
   },
@@ -110,9 +168,13 @@
         "data": {
           "voice_ready": "वॉइस-रेडी: Assist को यह डिवाइस दिखाएँ",
           "voice_satellite": "इस इंटीग्रेशन में वॉइस असिस्टेंट",
-          "water_arrival_times": "पानी आने के समय (जैसे 06:30, 18:00)"
+          "water_arrival_times": "पानी आने के समय (जैसे 06:30, 18:00)",
+          "display_feeds": "डिस्प्ले फ़ीड (हर लाइन में एक: slot_id = entity_id | नाम | इकाई | आइकन)"
         }
       }
+    },
+    "error": {
+      "invalid_feeds": "कुछ लाइनें सही रूप में नहीं हैं: slot_id = entity_id | नाम | इकाई | आइकन"
     }
   },
   "issues": {

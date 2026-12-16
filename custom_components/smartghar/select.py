@@ -22,6 +22,14 @@ from homeassistant.helpers.update_coordinator import CoordinatorEntity
 from .const import DOMAIN
 from .coordinator import SmartGharCoordinator
 from .device_info import hub_device_info
+from .display_entity import SmartGharDisplayEntity, display_ids_with
+from .display_logic import (
+    CAP_APPS,
+    app_options,
+    app_put_value,
+    current_app,
+    theme_options,
+)
 from .speaker_entity import SmartGharSpeakerConfigEntity, speaker_ids_with
 from .speaker_logic import CAP_EQ, CHANNEL_OPTIONS, current_eq_preset, eq_preset_ids
 from .voice_entity import (
@@ -53,6 +61,11 @@ async def async_setup_entry(
         entities.append(SmartGharSpeakerChannel(coordinator, device_id))
     for device_id in speaker_ids_with(coordinator, CAP_EQ):
         entities.append(SmartGharSpeakerEqPreset(coordinator, device_id))
+    for device_id in display_ids_with(coordinator, CAP_APPS):
+        entities.append(SmartGharDisplayApp(coordinator, device_id))
+        # Theme: only when the device lists themes (config/state `themes`).
+        if theme_options(coordinator.device_by_id(device_id)):
+            entities.append(SmartGharDisplayTheme(coordinator, device_id))
     entities.extend(VoiceSelect(coordinator, s) for s in voice_settings_for(coordinator, "select"))
     if voice_entities_wanted(coordinator) and voice_satellite_enabled(entry):
         entities.append(SmartGharPipelineSelect(hass, coordinator))
@@ -146,3 +159,50 @@ class SmartGharSpeakerEqPreset(SmartGharSpeakerConfigEntity, SelectEntity):
 
     async def async_select_option(self, option: str) -> None:
         await self._put({"eq": {"preset": option}})
+
+
+# ─── PixelDisplay selects (capability-gated; unverified on hardware) ──────────
+
+
+class SmartGharDisplayApp(SmartGharDisplayEntity, SelectEntity):
+    """The app on the panel. Picking one holds it for 60 s, then the rotation
+    resumes; "rotation" resumes it now."""
+
+    _key = "app"
+    _capability = CAP_APPS
+    _attr_translation_key = "display_app"
+    _attr_icon = "mdi:apps"
+
+    @property
+    def options(self) -> list[str]:
+        return app_options(self._dev)
+
+    @property
+    def current_option(self) -> str | None:
+        return current_app(self._dev)
+
+    async def async_select_option(self, option: str) -> None:
+        await self._put({"app": app_put_value(option)})
+
+
+class SmartGharDisplayTheme(SmartGharDisplayEntity, SelectEntity):
+    """Colour theme (ids as the device lists them)."""
+
+    _key = "theme"
+    _capability = CAP_APPS
+    _attr_translation_key = "display_theme"
+    _attr_entity_category = EntityCategory.CONFIG
+    _attr_entity_registry_enabled_default = False
+    _attr_icon = "mdi:palette"
+
+    @property
+    def options(self) -> list[str]:
+        return theme_options(self._dev)
+
+    @property
+    def current_option(self) -> str | None:
+        value = self._value("theme")
+        return value if isinstance(value, str) and value else None
+
+    async def async_select_option(self, option: str) -> None:
+        await self._put({"theme": option})

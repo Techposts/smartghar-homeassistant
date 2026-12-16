@@ -261,6 +261,35 @@ class SmartGharHubClient:
         body: dict[str, Any] = {**(params or {}), "cmd": cmd}
         return await self._post(f"/api/v1/devices/{device_id}/command", body)
 
+    # ── PixelDisplay (schema per DISPLAY_API_SPEC.md; unverified on hardware) ──
+    async def push(self, body: dict[str, Any]) -> dict[str, Any] | None:
+        """Push a value into a data slot. POST /api/v1/push
+        {slot, value, unit?, label?, icon?, level?, ttl_s}. Build `body` with
+        display_logic.push_body()."""
+        return await self._post("/api/v1/push", body)
+
+    async def get_apps(self) -> dict[str, Any]:
+        """App list + order + `rev`. GET /api/v1/apps."""
+        return await self._get("/api/v1/apps")
+
+    async def put_apps(self, rev: int, apps: list[dict[str, Any]]) -> dict[str, Any]:
+        """Replace the whole ordered app list. PUT /api/v1/apps. `rev` must be the
+        one last read; a stale one is a 409 the caller re-reads and retries."""
+        return await self._put("/api/v1/apps", {"rev": rev, "apps": apps})
+
+    async def get_themes(self) -> dict[str, Any]:
+        """Built-in + custom themes and the active one. GET /api/v1/themes."""
+        return await self._get("/api/v1/themes")
+
+    async def put_theme(self, theme_id: str) -> dict[str, Any]:
+        """Activate a theme. PUT /api/v1/theme {"id": ...}."""
+        return await self._put("/api/v1/theme", {"id": theme_id})
+
+    async def put_asset(self, asset_id: str, payload: dict[str, Any]) -> dict[str, Any]:
+        """Upload a small animation asset. PUT /api/v1/assets/<id> (JSON body;
+        the wire format of an asset is not fixed in the spec yet)."""
+        return await self._put(f"/api/v1/assets/{asset_id}", payload)
+
     async def get_radio_stations(self) -> Any:
         """Auvra radio stations (schema 1.2, capability `radio`).
         GET /api/v1/radio/stations -> [{id, name, url, codec?, bitrate?}].

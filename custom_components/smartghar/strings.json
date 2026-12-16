@@ -121,11 +121,29 @@
       },
       "pump_last_run": {
         "name": "Last pump run"
+      },
+      "display_temperature": {
+        "name": "Temperature"
+      },
+      "display_humidity": {
+        "name": "Humidity"
+      },
+      "display_illuminance": {
+        "name": "Illuminance"
+      },
+      "display_presence_nearest": {
+        "name": "Presence distance"
+      },
+      "display_status_icon": {
+        "name": "Status icon"
       }
     },
     "text": {
       "tank_name": {
         "name": "Name"
+      },
+      "display_message": {
+        "name": "Message"
       }
     },
     "number": {
@@ -164,6 +182,18 @@
       },
       "duck_db": {
         "name": "Music ducking depth"
+      },
+      "display_brightness": {
+        "name": "Brightness"
+      },
+      "display_dwell": {
+        "name": "Seconds per app"
+      },
+      "display_sleep_after": {
+        "name": "Panel sleep after"
+      },
+      "display_temp_offset": {
+        "name": "Temperature offset"
       }
     },
     "button": {
@@ -181,6 +211,9 @@
       },
       "voice_talk": {
         "name": "Talk"
+      },
+      "display_clear": {
+        "name": "Clear message"
       }
     },
     "binary_sensor": {
@@ -207,6 +240,12 @@
       },
       "switch_fault_dryrun": {
         "name": "Dry-run"
+      },
+      "display_fault": {
+        "name": "Fault"
+      },
+      "display_time_problem": {
+        "name": "Clock not set"
       }
     },
     "switch": {
@@ -236,6 +275,18 @@
       },
       "wyoming_advertise": {
         "name": "Show to stock Wyoming discovery"
+      },
+      "display_screen": {
+        "name": "Screen"
+      },
+      "display_brightness_auto": {
+        "name": "Auto brightness"
+      },
+      "display_rotate": {
+        "name": "Rotate apps"
+      },
+      "display_touch_actions": {
+        "name": "Touch controls the panel"
       }
     },
     "select": {
@@ -302,6 +353,12 @@
           "aggressive": "Aggressive",
           "relaxed": "Relaxed"
         }
+      },
+      "display_app": {
+        "name": "App"
+      },
+      "display_theme": {
+        "name": "Theme"
       }
     },
     "event": {
@@ -314,6 +371,12 @@
             }
           }
         }
+      },
+      "display_touch": {
+        "name": "Touch"
+      },
+      "display_dial": {
+        "name": "Dial"
       }
     }
   },
@@ -325,12 +388,17 @@
         "data": {
           "voice_ready": "Voice-ready: let Assist see this device",
           "voice_satellite": "Voice assistant in this integration",
-          "water_arrival_times": "Water arrival times (for example 06:30, 18:00)"
+          "water_arrival_times": "Water arrival times (for example 06:30, 18:00)",
+          "display_feeds": "Display data feeds (one per line: slot_id = entity_id | label | unit | icon)"
         },
         "data_description": {
-          "voice_satellite": "Connects to the speaker's voice assistant here, so it is one device. Unticking gives the speaker back to the stock Wyoming integration."
+          "voice_satellite": "Connects to the speaker's voice assistant here, so it is one device. Unticking gives the speaker back to the stock Wyoming integration.",
+          "display_feeds": "Home Assistant entities the display shows. Example: tank1 = sensor.tank_level | Drinking | % | water"
         }
       }
+    },
+    "error": {
+      "invalid_feeds": "One or more lines are not in the form: slot_id = entity_id | label | unit | icon"
     }
   },
   "issues": {

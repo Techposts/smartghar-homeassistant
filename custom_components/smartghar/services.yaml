@@ -133,3 +133,128 @@ test_buzzer:
               value: '1'
             - label: Loud
               value: '2'
+
+display_message:
+  name: Show a message on the display
+  description: >
+    Scroll a message on a PixelDisplay. Pick any entity of the display. For
+    plain text the display's Message text entity is enough; this service adds
+    duration, icon, colour, repeats and priority. An urgent message interrupts
+    any app and wakes the panel.
+  fields:
+    entity_id:
+      name: Display entity
+      description: Any entity of the display.
+      required: true
+      selector:
+        entity:
+          integration: smartghar
+    text:
+      name: Text
+      description: Up to 160 bytes of UTF-8.
+      required: true
+      example: "Dinner is ready"
+      selector:
+        text:
+    duration:
+      name: Duration
+      description: Seconds on the panel, 3 to 300 (default 15).
+      required: false
+      selector:
+        number:
+          min: 3
+          max: 300
+          unit_of_measurement: s
+    icon:
+      name: Icon
+      description: Built-in icon id on the display.
+      required: false
+      selector:
+        text:
+    color:
+      name: Colour
+      description: "#rrggbb or a theme role."
+      required: false
+      selector:
+        text:
+    repeat:
+      name: Repeats
+      description: Scroll passes, 1 to 10.
+      required: false
+      selector:
+        number:
+          min: 1
+          max: 10
+    priority:
+      name: Priority
+      description: Urgent interrupts any app and wakes the panel.
+      required: false
+      selector:
+        select:
+          options: [normal, urgent]
+
+display_clear:
+  name: Clear the display message
+  description: Clear the message and any held app; the display goes back to its rotation.
+  fields:
+    entity_id:
+      name: Display entity
+      description: Any entity of the display.
+      required: true
+      selector:
+        entity:
+          integration: smartghar
+
+display_push:
+  name: Push a value to a display slot
+  description: >
+    Put a value into one of the display's data slots (an `ha_entity` or
+    `tanksync` app shows it). Without a refresh inside the TTL the display shows
+    the value with a stale dot. For steady feeds use the display's options
+    (data feeds) instead of an automation.
+  fields:
+    entity_id:
+      name: Display entity
+      description: Any entity of the display.
+      required: true
+      selector:
+        entity:
+          integration: smartghar
+    slot:
+      name: Slot
+      description: Slot id, 1 to 16 characters of a-z, 0-9 and _.
+      required: true
+      example: tank1
+      selector:
+        text:
+    value:
+      name: Value
+      required: true
+      example: "67"
+      selector:
+        text:
+    unit:
+      name: Unit
+      required: false
+      selector:
+        text:
+    label:
+      name: Label
+      description: Up to 16 characters.
+      required: false
+      selector:
+        text:
+    icon:
+      name: Icon
+      required: false
+      selector:
+        text:
+    ttl:
+      name: Time to live
+      description: Seconds before the value counts as stale (10 to 86400, default 600).
+      required: false
+      selector:
+        number:
+          min: 10
+          max: 86400
+          unit_of_measurement: s
