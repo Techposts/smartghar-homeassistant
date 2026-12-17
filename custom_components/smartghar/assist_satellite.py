@@ -235,6 +235,7 @@ class SmartGharAssistSatellite(
             self.coordinator.client.host,
             self._port,
             self.coordinator.info.get("hub_name") or "",
+            self.coordinator.hub_id,
         )
         was = self._conflict
         self._conflict = conflict

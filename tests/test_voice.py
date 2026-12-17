@@ -448,3 +448,24 @@ async def test_satellite_connects_and_speaks_wyoming(hass, setup_auvra, socket_e
         await hass.async_block_till_done()
     server.close()
     assert seen == ["run-satellite", "describe"]
+
+
+async def test_stock_wyoming_follows_the_unit_to_a_new_address(hass, setup_auvra):
+    """HA core never rewrites a Wyoming host after an IP change: we repoint it (17 Dec 2026)."""
+    from unittest.mock import AsyncMock
+
+    from custom_components.smartghar.voice_migration import find_stock_wyoming as find
+
+    stale = _stock(
+        hass, host="192.168.0.189", title="Some renamed satellite",
+        unique_id="auvra-0848._wyoming._tcp.local._Renamed",
+    )
+    other = _stock(hass, host="192.168.0.50", title="Other room",
+                   unique_id="auvra-9999._wyoming._tcp.local._Other")
+    with patch.object(hass.config_entries, "async_reload", AsyncMock()) as reload:
+        await setup_auvra(V12_INFO, v12_devices(), state=_state())
+        await hass.async_block_till_done()
+    assert stale.data["host"] == HOST          # followed
+    assert other.data["host"] == "192.168.0.50"  # another unit: untouched
+    assert stale.entry_id in [c.args[0] for c in reload.await_args_list]
+    assert find(hass, HOST, 10700, "", "auvra_b81f3fd80848") == [stale]
