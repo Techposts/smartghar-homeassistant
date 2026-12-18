@@ -7,10 +7,13 @@ display's device card (the hub card: standalone topology) and exists only while
 """
 from __future__ import annotations
 
+from collections.abc import Callable
 from typing import Any
 
+from homeassistant.config_entries import ConfigEntry
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.device_registry import DeviceInfo
+from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
 from .api import SmartGharApiError
@@ -18,7 +21,7 @@ from .confirm import async_confirmed, field_keys
 from .const import DEVICE_KIND_DISPLAY, MODEL_DISPLAY
 from .coordinator import SmartGharCoordinator
 from .device_info import subdevice_device_info
-from .display_logic import capabilities, display_config, display_state, lookup
+from .display_logic import CAP_DISPLAY, capabilities, display_config, display_state, lookup
 
 
 def display_ids_with(
@@ -40,6 +43,33 @@ def display_ids_with(
         and (state_key is None or state_key in display_state(dev))
         and (config_key is None or config_key in display_config(dev))
     ]
+
+
+def async_add_display_apps(
+    entry: ConfigEntry,
+    coordinator: SmartGharCoordinator,
+    async_add_entities: AddEntitiesCallback,
+    rows: Callable[[dict[str, Any] | None], list[dict[str, Any]]],
+    factory: Callable[[SmartGharCoordinator, int, str], Any],
+) -> None:
+    """One entity per app id the display reports in a state list (timers, counters,
+    scores): the ones there now plus any that appear later (the owner adds an app).
+    An entity stays registered if the app goes; it reads unavailable then."""
+    known: set[tuple[int, str]] = set()
+
+    def _sync() -> None:
+        fresh = []
+        for device_id in display_ids_with(coordinator, CAP_DISPLAY):
+            for row in rows(coordinator.device_by_id(device_id)):
+                key = (device_id, row["app"])
+                if key not in known:
+                    known.add(key)
+                    fresh.append(factory(coordinator, device_id, row["app"]))
+        if fresh:
+            async_add_entities(fresh)
+
+    _sync()
+    entry.async_on_unload(coordinator.async_add_listener(_sync))
 
 
 class SmartGharDisplayEntity(CoordinatorEntity[SmartGharCoordinator]):

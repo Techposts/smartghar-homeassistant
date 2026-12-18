@@ -25,7 +25,8 @@ ALL_KEYS = {
     "select": ["app", "theme"],
     "text": ["message"],
     "button": ["clear"],
-    "binary_sensor": ["presence", "fault", "time_valid"],
+    "binary_sensor": ["presence", "fault", "time_valid", "fault_data_key", "fault_data_quota",
+                      "fault_data_parse", "fault_device_data"],
     "sensor": ["temperature", "humidity", "illuminance", "presence_nearest", "status_icon"],
     "event": ["touch", "dial"],
 }
@@ -97,6 +98,8 @@ async def test_minimal_display_has_only_display_entities(hass, setup_auvra) -> N
         ("number", "brightness"), ("number", "sleep_after_min"),
         ("switch", "screen"), ("switch", "brightness_auto"),
         ("binary_sensor", "fault"), ("binary_sensor", "time_valid"),
+        ("binary_sensor", "fault_data_key"), ("binary_sensor", "fault_data_quota"),   # lap F1
+        ("binary_sensor", "fault_data_parse"), ("binary_sensor", "fault_device_data"),
         ("sensor", "status_icon"),
     }
 

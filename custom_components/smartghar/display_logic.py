@@ -597,3 +597,71 @@ def new_events(raw: Any, last_seq: int | None) -> tuple[list[dict[str, Any]], in
     if newest < last_seq:
         return events, newest
     return [e for e in events if e["seq"] > last_seq], max(newest, last_seq)
+
+
+# ---- v3 state (firmware lap F1): timers[], counters[], scores[], pinned, faults ------------
+
+TIMER_STATES = ("idle", "running", "paused", "done")
+# state.fault codes that come from the data providers or device apps (firmware lap D1a/D2).
+PROVIDER_FAULTS = ("data_key", "data_quota", "data_parse", "device_data")
+TOUCH_MODELS = ("apps", "classic")
+_APP_ID_RE = re.compile(r"^[a-z0-9_-]{1,15}$")
+
+
+def _app_rows(dev: dict[str, Any] | None, key: str) -> list[dict[str, Any]]:
+    raw = display_state(dev).get(key)
+    if not isinstance(raw, list):
+        return []
+    rows, seen = [], set()
+    for item in raw:
+        app = item.get("app") if isinstance(item, dict) else None
+        if isinstance(app, str) and _APP_ID_RE.match(app) and app not in seen:
+            seen.add(app)
+            rows.append(item)
+    return rows
+
+
+def timer_rows(dev: dict[str, Any] | None) -> list[dict[str, Any]]:
+    """state.timers[] -> [{app, state, remaining_s, duration_s, done_seq}], bad rows skipped."""
+    return [
+        {
+            "app": r["app"],
+            "state": r.get("state") if r.get("state") in TIMER_STATES else None,
+            "remaining_s": as_number(r.get("remaining_s")),
+            "duration_s": as_number(r.get("duration_s")),
+            "done_seq": r.get("done_seq") if isinstance(r.get("done_seq"), int) else None,
+        }
+        for r in _app_rows(dev, "timers")
+    ]
+
+
+def counter_rows(dev: dict[str, Any] | None) -> list[dict[str, Any]]:
+    return [{"app": r["app"], "value": as_number(r.get("value"))} for r in _app_rows(dev, "counters")]
+
+
+def score_rows(dev: dict[str, Any] | None) -> list[dict[str, Any]]:
+    return [
+        {"app": r["app"], "a": as_number(r.get("a")), "b": as_number(r.get("b"))}
+        for r in _app_rows(dev, "scores")
+    ]
+
+
+def pinned_app(dev: dict[str, Any] | None) -> str | None:
+    value = display_state(dev).get("pinned")
+    return value if isinstance(value, str) and value else None
+
+
+def fault_codes(dev: dict[str, Any] | None) -> list[str]:
+    raw = display_state(dev).get("fault")
+    return [f for f in raw if isinstance(f, str)] if isinstance(raw, list) else []
+
+
+def push_seen_s(dev: dict[str, Any] | None) -> int | None:
+    """state.push_seen_ts = the display's uptime second of the last client push; 0 = none yet -> None."""
+    value = display_state(dev).get("push_seen_ts")
+    return value if isinstance(value, int) and not isinstance(value, bool) and value > 0 else None
+
+
+def touch_model(dev: dict[str, Any] | None) -> str | None:
+    value = lookup(dev, "touch_model")
+    return value if value in TOUCH_MODELS else None

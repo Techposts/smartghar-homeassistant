@@ -136,6 +136,24 @@
       },
       "display_status_icon": {
         "name": "Status icon"
+      },
+      "display_push_seen": {
+        "name": "Last push (display uptime)"
+      },
+      "display_timer": {
+        "name": "Timer {app}",
+        "state": {
+          "idle": "Idle",
+          "running": "Running",
+          "paused": "Paused",
+          "done": "Done"
+        }
+      },
+      "display_counter": {
+        "name": "Counter {app}"
+      },
+      "display_score": {
+        "name": "Score {app}"
       }
     },
     "text": {
@@ -246,6 +264,21 @@
       },
       "display_time_problem": {
         "name": "Clock not set"
+      },
+      "display_pinned": {
+        "name": "App pinned"
+      },
+      "display_fault_data_key": {
+        "name": "Service key problem"
+      },
+      "display_fault_data_quota": {
+        "name": "Service limit reached"
+      },
+      "display_fault_data_parse": {
+        "name": "Service reply unreadable"
+      },
+      "display_fault_device_data": {
+        "name": "Device app data problem"
       }
     },
     "switch": {
@@ -359,6 +392,13 @@
       },
       "display_theme": {
         "name": "Theme"
+      },
+      "display_touch_model": {
+        "name": "Touch behaviour",
+        "state": {
+          "apps": "Apps (an app owns the middle pad)",
+          "classic": "Classic"
+        }
       }
     },
     "event": {

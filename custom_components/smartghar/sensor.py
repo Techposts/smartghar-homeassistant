@@ -52,14 +52,23 @@ from .const import (
 )
 from .coordinator import SmartGharCoordinator
 from .device_info import hub_device_info, subdevice_device_info, switch_device_info
-from .display_entity import SmartGharDisplayEntity, display_ids_with
+from .display_entity import (
+    SmartGharDisplayEntity,
+    async_add_display_apps,
+    display_ids_with,
+)
 from .display_logic import (
     CAP_DISPLAY,
     CAP_HUMIDITY,
     CAP_ILLUMINANCE,
     CAP_PRESENCE,
     CAP_TEMPERATURE,
+    TIMER_STATES,
     as_number,
+    counter_rows,
+    push_seen_s,
+    score_rows,
+    timer_rows,
 )
 from .pump_sensor import pump_sensors_for
 from .serial_entity import SmartGharSerialNodeEntity, async_add_serial_nodes
@@ -313,6 +322,14 @@ async def async_setup_entry(
             coordinator, desc.capability, state_key=desc.state_key
         ):
             entities.append(SmartGharDisplaySensor(coordinator, device_id, desc))
+
+    for device_id in display_ids_with(coordinator, CAP_DISPLAY, state_key="push_seen_ts"):
+        entities.append(SmartGharDisplayPushSeen(coordinator, device_id))
+    # Timers, counters and scoreboards of the display's interactive apps: one entity
+    # per app id, added when the app appears.
+    async_add_display_apps(entry, coordinator, async_add_entities, timer_rows, SmartGharDisplayTimer)
+    async_add_display_apps(entry, coordinator, async_add_entities, counter_rows, SmartGharDisplayCounter)
+    async_add_display_apps(entry, coordinator, async_add_entities, score_rows, SmartGharDisplayScore)
 
     entities.extend(pump_sensors_for(coordinator))
 
@@ -880,3 +897,102 @@ class SmartGharDisplaySensor(SmartGharDisplayEntity, SensorEntity):
         if self.entity_description.device_class == SensorDeviceClass.ENUM:
             return raw if raw in STATUS_ICONS else None
         return as_number(raw)
+
+
+class SmartGharDisplayPushSeen(SmartGharDisplayEntity, SensorEntity):
+    """The display's uptime second of the last value a client pushed (state.push_seen_ts).
+    It is a count since the display booted, not a date; unknown until something is pushed.
+    Diagnostic and off by default: useful to see that a feed reaches the display."""
+
+    _key = "push_seen"
+    _capability = CAP_DISPLAY
+    _attr_translation_key = "display_push_seen"
+    _attr_entity_category = EntityCategory.DIAGNOSTIC
+    _attr_entity_registry_enabled_default = False
+    _attr_native_unit_of_measurement = UnitOfTime.SECONDS
+    _attr_icon = "mdi:database-arrow-up"
+
+    @property
+    def native_value(self) -> int | None:
+        return push_seen_s(self._dev)
+
+
+class _SmartGharDisplayAppSensor(SmartGharDisplayEntity, SensorEntity):
+    """One interactive app (timer, counter, scoreboard) of the display, by app id."""
+
+    _capability = CAP_DISPLAY
+    _kind = ""
+    _rows = staticmethod(lambda dev: [])
+
+    def __init__(self, coordinator: SmartGharCoordinator, device_id: int, app: str) -> None:
+        self._app = app
+        self._key = f"{self._kind}_{app}"
+        super().__init__(coordinator, device_id)
+        self._attr_translation_placeholders = {"app": app}
+
+    @property
+    def _row(self) -> dict[str, Any] | None:
+        for row in self._rows(self._dev):
+            if row["app"] == self._app:
+                return row
+        return None
+
+    @property
+    def available(self) -> bool:
+        return super().available and self._row is not None
+
+
+class SmartGharDisplayTimer(_SmartGharDisplayAppSensor):
+    """A timer app: idle, running, paused or done; the rest are attributes. The timer
+    finishing is also the bus event smartghar_display_event (type timer_done)."""
+
+    _kind = "timer"
+    _rows = staticmethod(timer_rows)
+    _attr_translation_key = "display_timer"
+    _attr_device_class = SensorDeviceClass.ENUM
+    _attr_options = list(TIMER_STATES)
+    _attr_icon = "mdi:timer-outline"
+
+    @property
+    def native_value(self) -> str | None:
+        return (self._row or {}).get("state")
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        row = self._row or {}
+        return {k: row.get(k) for k in ("app", "remaining_s", "duration_s", "done_seq")}
+
+
+class SmartGharDisplayCounter(_SmartGharDisplayAppSensor):
+    """A counter app's value. Change it with the display_counter service."""
+
+    _kind = "counter"
+    _rows = staticmethod(counter_rows)
+    _attr_translation_key = "display_counter"
+    _attr_state_class = SensorStateClass.MEASUREMENT
+    _attr_icon = "mdi:counter"
+
+    @property
+    def native_value(self) -> float | None:
+        return (self._row or {}).get("value")
+
+
+class SmartGharDisplayScore(_SmartGharDisplayAppSensor):
+    """A scoreboard app: "3 - 2", with both scores as attributes."""
+
+    _kind = "score"
+    _rows = staticmethod(score_rows)
+    _attr_translation_key = "display_score"
+    _attr_icon = "mdi:scoreboard-outline"
+
+    @property
+    def native_value(self) -> str | None:
+        row = self._row or {}
+        if row.get("a") is None or row.get("b") is None:
+            return None
+        return f"{int(row['a'])} - {int(row['b'])}"
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        row = self._row or {}
+        return {"team_a": row.get("a"), "team_b": row.get("b")}

@@ -25,10 +25,13 @@ from .device_info import hub_device_info
 from .display_entity import SmartGharDisplayEntity, display_ids_with
 from .display_logic import (
     CAP_APPS,
+    CAP_DISPLAY,
+    TOUCH_MODELS,
     app_options,
     app_put_value,
     current_app,
     theme_options,
+    touch_model,
 )
 from .speaker_entity import SmartGharSpeakerConfigEntity, speaker_ids_with
 from .speaker_logic import CAP_EQ, CHANNEL_OPTIONS, current_eq_preset, eq_preset_ids
@@ -66,6 +69,8 @@ async def async_setup_entry(
         # Theme: only when the device lists themes (config/state `themes`).
         if theme_options(coordinator.device_by_id(device_id)):
             entities.append(SmartGharDisplayTheme(coordinator, device_id))
+    for device_id in display_ids_with(coordinator, CAP_DISPLAY, config_key="touch_model"):
+        entities.append(SmartGharDisplayTouchModel(coordinator, device_id))
     entities.extend(VoiceSelect(coordinator, s) for s in voice_settings_for(coordinator, "select"))
     if voice_entities_wanted(coordinator) and voice_satellite_enabled(entry):
         entities.append(SmartGharPipelineSelect(hass, coordinator))
@@ -206,3 +211,24 @@ class SmartGharDisplayTheme(SmartGharDisplayEntity, SelectEntity):
 
     async def async_select_option(self, option: str) -> None:
         await self._put({"theme": option})
+
+
+class SmartGharDisplayTouchModel(SmartGharDisplayEntity, SelectEntity):
+    """How the touch pads behave: `apps` (an interactive app owns the Centre pad,
+    chord Left + Right = screen on/off) or `classic` (the lap 6 behaviour). Config,
+    disabled by default: the owner changes it once, if ever."""
+
+    _key = "touch_model"
+    _capability = CAP_DISPLAY
+    _attr_translation_key = "display_touch_model"
+    _attr_entity_category = EntityCategory.CONFIG
+    _attr_entity_registry_enabled_default = False
+    _attr_icon = "mdi:gesture-tap-button"
+    _attr_options = list(TOUCH_MODELS)
+
+    @property
+    def current_option(self) -> str | None:
+        return touch_model(self._dev)
+
+    async def async_select_option(self, option: str) -> None:
+        await self._put({"touch_model": option})

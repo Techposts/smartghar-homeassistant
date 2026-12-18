@@ -250,3 +250,66 @@ async def test_display_counter_and_command(hass, setup_auvra, aioclient_mock) ->
     with pytest.raises(HomeAssistantError):
         await hass.services.async_call("smartghar", "display_command",
             {ATTR_ENTITY_ID: eid, "command": "format_disk"}, blocking=True)
+
+
+# ---- HA: entities ----------------------------------------------------------------------------
+
+
+def _state(hass, domain, key):
+    entity_id = _eid(hass, domain, key)
+    assert entity_id is not None, (domain, key)
+    return hass.states.get(entity_id)
+
+
+async def test_v3_entities_exist_and_read_state(hass, setup_auvra) -> None:
+    await setup_auvra(DISPLAY_INFO, display_devices_v3(state={"pinned": "tank", "fault": ["data_quota"]}))
+    assert _state(hass, "sensor", "timer_tmr").state == "running"
+    assert _state(hass, "sensor", "timer_tmr").attributes["remaining_s"] == 540
+    assert _state(hass, "sensor", "timer_tea").state == "idle"
+    assert _state(hass, "sensor", "counter_visitors").state == "7.0"
+    assert _state(hass, "sensor", "score_score").state == "3 - 2"
+    assert _state(hass, "sensor", "score_score").attributes["team_b"] == 2
+    assert _state(hass, "binary_sensor", "pinned").state == "on"
+    assert _state(hass, "binary_sensor", "pinned").attributes["app"] == "tank"
+    assert _state(hass, "binary_sensor", "fault_data_quota").state == "on"
+    assert _state(hass, "binary_sensor", "fault_data_key").state == "off"
+    reg = er.async_get(hass)
+    assert reg.async_get(_eid(hass, "sensor", "push_seen")).disabled_by is not None
+    touch = reg.async_get(_eid(hass, "select", "touch_model"))
+    assert touch.disabled_by is not None and touch.entity_category.value == "config"
+
+
+async def test_timer_counter_entities_follow_the_state(hass, setup_auvra) -> None:
+    entry = await setup_auvra(DISPLAY_INFO, display_devices_v3())
+    coordinator = hass.data["smartghar"][entry.entry_id]
+    # the owner adds a second counter app: its entity appears without a reload
+    assert _eid(hass, "sensor", "counter_laps") is None
+    coordinator._handle_ws_msg({"kind": "event", "device_id": 1, "state": {
+        "counters": [{"app": "visitors", "value": 8}, {"app": "laps", "value": 1}],
+        "timers": [{"app": "tmr", "state": "done", "remaining_s": 0, "duration_s": 900, "done_seq": 3}]}})
+    await hass.async_block_till_done()
+    assert _state(hass, "sensor", "counter_visitors").state == "8.0"
+    assert _state(hass, "sensor", "counter_laps").state == "1.0"
+    assert _state(hass, "sensor", "timer_tmr").state == "done"
+    assert _state(hass, "sensor", "timer_tea").state == "unavailable"     # its app is gone from the list
+
+
+async def test_v3_entities_need_the_state_keys(hass, setup_auvra) -> None:
+    from .fixtures_display import display_devices  # noqa: PLC0415
+    await setup_auvra(DISPLAY_INFO, display_devices())        # a display that sends none of the v3 keys
+    prefix = f"smartghar_{HUB_ID}_display_1_"
+    keys = {e.unique_id.removeprefix(prefix) for e in er.async_get(hass).entities.values()
+            if e.platform == "smartghar" and e.unique_id.startswith(prefix)}
+    assert not {k for k in keys if k.startswith(("timer_", "counter_", "score_"))}
+    assert keys.isdisjoint({"pinned", "push_seen", "touch_model"})
+
+
+async def test_touch_model_select_writes_config(hass, setup_auvra, aioclient_mock, monkeypatch) -> None:
+    from custom_components.smartghar import select  # noqa: PLC0415
+    monkeypatch.setattr(select.SmartGharDisplayTouchModel, "_attr_entity_registry_enabled_default", True)
+    await setup_auvra(DISPLAY_INFO, display_devices_v3())
+    entity_id = _eid(hass, "select", "touch_model")
+    assert hass.states.get(entity_id).state == "apps"
+    await hass.services.async_call("select", "select_option",
+        {ATTR_ENTITY_ID: entity_id, "option": "classic"}, blocking=True)
+    assert calls(aioclient_mock, "PUT", "/api/v1/devices/1") == [{"touch_model": "classic"}]

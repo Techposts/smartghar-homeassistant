@@ -26,7 +26,14 @@ from .const import (
 from .coordinator import SmartGharCoordinator
 from .device_info import hub_device_info, subdevice_device_info, switch_device_info
 from .display_entity import SmartGharDisplayEntity, display_ids_with
-from .display_logic import CAP_DISPLAY, CAP_PRESENCE, occupied
+from .display_logic import (
+    CAP_DISPLAY,
+    CAP_PRESENCE,
+    PROVIDER_FAULTS,
+    fault_codes,
+    occupied,
+    pinned_app,
+)
 from .serial_entity import SmartGharSerialNodeEntity, async_add_serial_nodes
 
 # Smart Switch fault bits (matches sw_fault in hub firmware): (key, bit, icon).
@@ -71,6 +78,11 @@ async def async_setup_entry(
         entities.append(SmartGharDisplayFault(coordinator, device_id))
     for device_id in display_ids_with(coordinator, CAP_DISPLAY, state_key="time_valid"):
         entities.append(SmartGharDisplayTimeValid(coordinator, device_id))
+    for device_id in display_ids_with(coordinator, CAP_DISPLAY, state_key="pinned"):
+        entities.append(SmartGharDisplayPinned(coordinator, device_id))
+    for device_id in display_ids_with(coordinator, CAP_DISPLAY, state_key="fault"):
+        for code in PROVIDER_FAULTS:
+            entities.append(SmartGharDisplayProviderFault(coordinator, device_id, code))
     # Smart Switch fault sensors — one PROBLEM binary sensor per fault bit.
     for sw in coordinator.switches:
         if "address" not in sw:
@@ -414,3 +426,42 @@ class SmartGharDisplayTimeValid(SmartGharDisplayEntity, BinarySensorEntity):
     def is_on(self) -> bool | None:
         value = self._state.get("time_valid")
         return None if not isinstance(value, bool) else not value
+
+
+class SmartGharDisplayPinned(SmartGharDisplayEntity, BinarySensorEntity):
+    """On while an app is pinned (the rotation is held on it); the app id is an attribute."""
+
+    _key = "pinned"
+    _capability = CAP_DISPLAY
+    _attr_translation_key = "display_pinned"
+    _attr_icon = "mdi:pin"
+
+    @property
+    def is_on(self) -> bool:
+        return pinned_app(self._dev) is not None
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        return {"app": pinned_app(self._dev)}
+
+
+class SmartGharDisplayProviderFault(SmartGharDisplayEntity, BinarySensorEntity):
+    """One data-provider or device-app fault code from state.fault: data_key (a
+    service refused its key), data_quota (too many requests or the daily limit),
+    data_parse (a service sent something unreadable), device_data (a SmartGhar
+    device app got unreadable answers). Diagnostic; per-service detail is on the
+    display's own page (GET /providers)."""
+
+    _capability = CAP_DISPLAY
+    _attr_device_class = BinarySensorDeviceClass.PROBLEM
+    _attr_entity_category = EntityCategory.DIAGNOSTIC
+
+    def __init__(self, coordinator: SmartGharCoordinator, device_id: int, code: str) -> None:
+        self._code = code
+        self._key = f"fault_{code}"
+        self._attr_translation_key = f"display_fault_{code}"
+        super().__init__(coordinator, device_id)
+
+    @property
+    def is_on(self) -> bool:
+        return self._code in fault_codes(self._dev)
