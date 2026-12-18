@@ -12,6 +12,13 @@ All notable changes to the SmartGhar Home Assistant integration. Versions follow
   HA entities into the display's data slots. See `custom_components/smartghar/DISPLAY_SUPPORT.md`. Written to the draft
   API spec; no firmware exists yet, so none of it has run against a real display.
 
+- **PixelDisplay v3 (lap F1, unverified)**: bus event `smartghar_display_event` from the display's events ring (timer_done,
+  work_break, habit_done, reset_press, alarm_ring, countdown_zero); services `display_card`, `display_counter`,
+  `display_command`, and `display_push` with trend / delta / level / series / colour and batches of up to 8; sensors for
+  each timer, counter and scoreboard app, "App pinned", four service-fault binary sensors, "Last push" and a
+  `Touch behaviour` select (both off by default); feed lines take `template=`, `trend=`, `delta=`, `series=`, `level=`,
+  `ttl=`, `attr=`, `color=`. Message limit is now 95 bytes (the panel's), duration 1 to 600 s.
+
 ## v0.14.0 — Pump history and time rules
 
 ### Added
