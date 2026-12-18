@@ -12,14 +12,19 @@ from homeassistant.core import callback
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import entity_registry as er
 
+from custom_components.smartghar.const import CONF_DISPLAY_FEEDS
 from custom_components.smartghar.display_logic import (
     EVENT_BUS_NAME,
+    advance_history,
     card_body,
     command_body,
     counter_command,
+    feed_push_kwargs,
+    format_feed_slots,
     message_command,
     new_events,
     parse_events,
+    parse_feed_slots,
     push_batch_body,
     push_body,
     series_points,
@@ -313,3 +318,80 @@ async def test_touch_model_select_writes_config(hass, setup_auvra, aioclient_moc
     await hass.services.async_call("select", "select_option",
         {ATTR_ENTITY_ID: entity_id, "option": "classic"}, blocking=True)
     assert calls(aioclient_mock, "PUT", "/api/v1/devices/1") == [{"touch_model": "classic"}]
+
+
+# ---- feed mapper -----------------------------------------------------------------------------
+
+
+def test_feed_line_extras_parse_and_round_trip() -> None:
+    text = ("tank1 = sensor.tank | Drinking | % | water | template=hero | trend=auto | delta=auto\n"
+            "pwr = sensor.power | | | | series=history | level=pct | ttl=120 | attr=power_w | color=#ff8800\n"
+            "old = sensor.old | Old | C | sun")
+    feeds, errors = parse_feed_slots(text)
+    assert errors == []
+    assert feeds[0] == {"slot": "tank1", "entity_id": "sensor.tank", "label": "Drinking", "unit": "%",
+                        "icon": "water", "template": "hero", "trend": "auto", "delta": "auto"}
+    assert feeds[1]["series"] == "history" and feeds[1]["ttl"] == "120" and feeds[1]["label"] == ""
+    assert feeds[2] == {"slot": "old", "entity_id": "sensor.old", "label": "Old", "unit": "C", "icon": "sun"}
+    assert parse_feed_slots(format_feed_slots(feeds)) == (feeds, [])
+    # an option dict saved before lap F1 (no extras) still reads and prints as before
+    legacy = [{"slot": "t", "entity_id": "sensor.t", "label": "L", "unit": "%", "icon": "i"}]
+    assert format_feed_slots(legacy) == "t = sensor.t | L | % | i"
+
+
+@pytest.mark.parametrize("line", [
+    "a = sensor.x | | | | template=nope", "a = sensor.x | | | | trend=sideways", "a = sensor.x | | | | ttl=5",
+    "a = sensor.x | | | | ttl=999999999", "a = sensor.x | | | | bogus=1", "a = sensor.x | | | | template",
+    "a = sensor.x | | | | series=Bad-Attr", "a = sensor.x | | | | trend=up | trend=down",
+    "a = sensor.x | | | | delta=", "a = sensor.x | | | | color=",
+])
+def test_feed_line_extras_errors(line) -> None:
+    feeds, errors = parse_feed_slots(line)
+    assert feeds == [] and len(errors) == 1 and errors[0].startswith("line 1:")
+
+
+def test_history_and_auto_trend_delta() -> None:
+    hist = advance_history(None, 10.0)
+    assert feed_push_kwargs({"trend": "auto", "delta": "auto"}, {}, hist) == {}       # nothing to compare yet
+    hist = advance_history(hist, 12.5)
+    assert feed_push_kwargs({"trend": "auto", "delta": "auto"}, {}, hist) == {"trend": "up", "delta": "+2.5"}
+    assert advance_history(hist, 12.5) == hist                                         # a refresh keeps the last change
+    hist = advance_history(hist, 11.0)
+    assert feed_push_kwargs({"trend": "auto", "delta": "auto"}, {}, hist) == {"trend": "down", "delta": "-1.5"}
+    assert feed_push_kwargs({"trend": "flat", "delta": "x", "ttl": "90", "color": "bad"}, {}, hist) == {
+        "trend": "flat", "delta": "x", "ttl": 90, "color": "bad"}
+    attrs = {"history": [1, 2, 3], "pct": 42}
+    assert feed_push_kwargs({"series": "history", "level": "pct"}, attrs, hist) == {"series": [1, 2, 3], "level": 42}
+    assert advance_history(hist, None) == hist
+
+
+async def test_feed_pushes_trend_delta_series_level_ttl_and_makes_the_card(
+    hass, setup_auvra, aioclient_mock
+) -> None:
+    hass.states.async_set("sensor.power", "5", {"unit_of_measurement": "kW", "friendly_name": "Power",
+                                               "history": [1, 2, 5], "pct": 40, "watts": 5000})
+    feeds = [{"slot": "pwr", "entity_id": "sensor.power", "label": "", "unit": "", "icon": "bolt",
+              "template": "spark", "trend": "auto", "delta": "auto", "series": "history",
+              "level": "pct", "ttl": "120"}]
+    await setup_auvra(DISPLAY_INFO, display_devices_v3(), options={CONF_DISPLAY_FEEDS: feeds},
+                      apps={"rev": 9, "apps": [{"id": "clock", "type": "clock"}]})
+    await hass.async_block_till_done()
+    assert calls(aioclient_mock, "PUT", "/api/v1/cards/pwr") == [
+        {"template": "spark", "bind": {"main": "slot:pwr"}, "rev": 9}]
+    assert calls(aioclient_mock, "POST", "/api/v1/push") == [
+        {"slot": "pwr", "value": "5", "ttl_s": 120, "unit": "kW", "label": "Power", "icon": "bolt",
+         "level": 40, "series": [1, 2, 5]}]          # first value: no previous, so no trend or delta yet
+    hass.states.async_set("sensor.power", "7", {"unit_of_measurement": "kW", "friendly_name": "Power",
+                                               "history": [1, 2, 5, 7], "pct": 55})
+    await hass.async_block_till_done()
+    # the second push is held by the 5 s per-slot spacing; the pure history logic is tested above
+    assert len(calls(aioclient_mock, "PUT", "/api/v1/cards/pwr")) == 1                # never made twice
+
+
+async def test_feed_card_is_not_replaced_when_the_app_exists(hass, setup_auvra, aioclient_mock) -> None:
+    hass.states.async_set("sensor.power", "5")
+    feeds = [{"slot": "pwr", "entity_id": "sensor.power", "label": "", "unit": "", "icon": "", "template": "hero"}]
+    await setup_auvra(DISPLAY_INFO, display_devices_v3(), options={CONF_DISPLAY_FEEDS: feeds},
+                      apps={"rev": 9, "apps": [{"id": "pwr", "type": "card"}]})
+    await hass.async_block_till_done()
+    assert calls(aioclient_mock, "PUT", "/api/v1/cards/pwr") == []

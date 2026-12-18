@@ -497,12 +497,37 @@ def counter_command(action: str, app: str, value: Any = None) -> tuple[str, dict
     return f"counter_{action}", {"app": app}
 
 
+FEED_EXTRA_KEYS = ("template", "trend", "delta", "series", "level", "ttl", "attr", "color")
+_ATTR_RE = re.compile(r"^[a-z0-9_]{1,40}$")
+
+
+def _feed_extra(key: str, value: str) -> str | None:
+    """Error text for one `key=value` extra, or None when it is fine."""
+    if key == "template":
+        return None if value in CARD_TEMPLATES else "unknown template"
+    if key == "trend":
+        return None if value in ("auto", *PUSH_TRENDS) else "trend is auto, up, down or flat"
+    if key == "delta":
+        return None if 0 < len(value) <= PUSH_DELTA_MAX else f"delta is auto or up to {PUSH_DELTA_MAX} characters"
+    if key in ("series", "level", "attr"):
+        return None if _ATTR_RE.match(value) else f"{key} names an attribute (a-z, 0-9, _)"
+    if key == "ttl":
+        return None if value.isdigit() and PUSH_MIN_TTL_S <= int(value) <= PUSH_MAX_TTL_S else "ttl is seconds, 10 to 604800"
+    if key == "color":
+        return None if value else "color is empty"
+    return "unknown field"
+
+
 def parse_feed_slots(text: str | None) -> tuple[list[dict[str, str]], list[str]]:
     """Options-flow text -> feed mapping, plus one error string per bad line.
 
-    One slot per line: `slot_id = entity_id | label | unit | icon`
-    (label, unit, icon optional). Blank lines and lines starting with # are
-    skipped. Returns ([{slot, entity_id, label, unit, icon}, ...], errors).
+    One slot per line: `slot_id = entity_id | label | unit | icon | key=value ...`
+    (label, unit, icon optional and positional; then any of FEED_EXTRA_KEYS as
+    key=value: template=<card template> trend=auto|up|down|flat delta=auto|<text>
+    series=<attribute> level=<attribute> ttl=<seconds> attr=<attribute> color=<c>).
+    Blank lines and lines starting with # are skipped. Returns
+    ([{slot, entity_id, label, unit, icon[, extras]}, ...], errors). Lines saved by
+    an older version (no extras) read back unchanged.
     """
     feeds: list[dict[str, str]] = []
     errors: list[str] = []
@@ -515,18 +540,39 @@ def parse_feed_slots(text: str | None) -> tuple[list[dict[str, str]], list[str]]
         slot = slot.strip()
         parts = [p.strip() for p in rest.split("|")] if sep else []
         entity_id = parts[0] if parts else ""
+        extras: dict[str, str] = {}
+        bad_extra = ""
+        positional_cells: list[str] = []
+        for index, token in enumerate(parts[1:], start=1):
+            if index <= 3 and token.partition("=")[0].strip() not in FEED_EXTRA_KEYS:
+                positional_cells.append(token)      # label, unit, icon (a known key=value there is an extra)
+                continue
+            if not token:
+                continue
+            key, eq, value = token.partition("=")
+            key, value = key.strip(), value.strip()
+            problem = "needs key=value" if not eq else (
+                "unknown field" if key not in FEED_EXTRA_KEYS else (
+                    "repeated" if key in extras else _feed_extra(key, value)))
+            if problem:
+                bad_extra = f"{key or token}: {problem}"
+                break
+            extras[key] = value
         if not SLOT_ID_RE.match(slot):
             errors.append(f"line {number}: bad slot id")
         elif not re.match(r"^[a-z_]+\.[a-z0-9_]+$", entity_id):
             errors.append(f"line {number}: bad entity id")
         elif slot in seen:
             errors.append(f"line {number}: slot {slot} repeated")
+        elif bad_extra:
+            errors.append(f"line {number}: {bad_extra}")
         else:
             seen.add(slot)
-            parts += [""] * (4 - len(parts))
+            positional = (positional_cells + [""] * 3)[:3]
             feeds.append({
                 "slot": slot, "entity_id": entity_id,
-                "label": parts[1], "unit": parts[2], "icon": parts[3],
+                "label": positional[0], "unit": positional[1], "icon": positional[2],
+                **extras,
             })
     return feeds, errors
 
@@ -535,9 +581,58 @@ def format_feed_slots(feeds: list[dict[str, str]] | None) -> str:
     """Inverse of parse_feed_slots, for the options form default."""
     lines = []
     for f in feeds or []:
-        extra = "|".join([f.get("label", ""), f.get("unit", ""), f.get("icon", "")]).rstrip("|")
-        lines.append(f"{f['slot']} = {f['entity_id']}" + (f" | {extra}" if extra else ""))
+        cells = [f.get("label", ""), f.get("unit", ""), f.get("icon", "")]
+        cells += [f"{k}={f[k]}" for k in FEED_EXTRA_KEYS if f.get(k)]
+        while cells and not cells[-1]:
+            cells.pop()
+        lines.append(f"{f['slot']} = {f['entity_id']}" + (" | " + " | ".join(cells) if cells else ""))
     return "\n".join(lines)
+
+
+def advance_history(
+    history: tuple[float | None, float | None] | None, number: float | None
+) -> tuple[float | None, float | None]:
+    """(previous, current) numbers of a slot. A repeated value (the periodic refresh)
+    keeps what the last real change was, so trend and delta do not flip to flat."""
+    previous, current = history or (None, None)
+    if number is None or number == current:
+        return previous, current
+    return current, number
+
+
+def feed_push_kwargs(
+    feed: dict[str, Any],
+    attributes: dict[str, Any],
+    history: tuple[float | None, float | None],
+) -> dict[str, Any]:
+    """The optional push_body() arguments a feed line asks for: trend, delta, series,
+    level, ttl, color. `auto` compares the current number with the previous different one."""
+    previous, current = history
+    out: dict[str, Any] = {}
+    trend = feed.get("trend")
+    if trend == "auto":
+        if previous is not None and current is not None:
+            out["trend"] = "up" if current > previous else "down" if current < previous else "flat"
+    elif trend:
+        out["trend"] = trend
+    delta = feed.get("delta")
+    if delta == "auto":
+        if previous is not None and current is not None:
+            diff = round(current - previous, 2)
+            text = f"{diff:+g}"
+            if len(text) <= PUSH_DELTA_MAX:
+                out["delta"] = text
+    elif delta:
+        out["delta"] = delta
+    if feed.get("series"):
+        out["series"] = attributes.get(feed["series"])
+    if feed.get("level"):
+        out["level"] = attributes.get(feed["level"])
+    if feed.get("ttl"):
+        out["ttl"] = int(feed["ttl"])
+    if feed.get("color"):
+        out["color"] = feed["color"]
+    return out
 
 
 def feed_value(state: str | None) -> str | int | float | None:

@@ -37,9 +37,12 @@ from .display_logic import (
     CARD_ID_RE,
     PUSH_DEFAULT_TTL_S,
     PUSH_MIN_INTERVAL_S,
+    advance_history,
+    as_number,
     card_body,
     command_body,
     counter_command,
+    feed_push_kwargs,
     feed_value,
     message_command,
     push_batch_body,
@@ -73,6 +76,8 @@ class DisplayFeed:
         self._pending: dict[str, Callable[[], None]] = {}  # slot -> cancel of a delayed push
         self._unsubs: list[Callable[[], None]] = []
         self._device_up: bool | None = None
+        self._history: dict[str, tuple[float | None, float | None]] = {}   # slot -> (previous, current) number
+        self._cards_ok = False
 
     @callback
     def start(self) -> None:
@@ -85,11 +90,17 @@ class DisplayFeed:
         )
         self._unsubs.append(
             async_track_time_interval(
-                self.hass, self._on_refresh, timedelta(seconds=PUSH_DEFAULT_TTL_S / 2)
+                self.hass, self._on_refresh, timedelta(seconds=self.refresh_s)
             )
         )
         self._unsubs.append(self.coordinator.async_add_listener(self._on_coordinator))
         self.hass.async_create_task(self.push_all())
+
+    @property
+    def refresh_s(self) -> float:
+        """Refresh every ttl/2 of the shortest-lived feed (default ttl 600 s)."""
+        ttls = [int(f["ttl"]) for f in self.feeds if str(f.get("ttl", "")).isdigit()]
+        return min([PUSH_DEFAULT_TTL_S, *ttls]) / 2
 
     @callback
     def stop(self) -> None:
@@ -135,20 +146,47 @@ class DisplayFeed:
         self._pending[slot] = async_call_later(self.hass, wait, _later)
 
     async def push_all(self) -> None:
+        await self.ensure_cards()
         for feed in self.feeds:
             await self.push_one(feed)
+
+    async def ensure_cards(self) -> None:
+        """A feed line with template=<t> gets a card named like its slot, bound
+        main -> slot:<slot>, but only when no app of that id exists yet (an existing
+        card or app is never overwritten). Tried again until it works once."""
+        wanted = [f for f in self.feeds if f.get("template")]
+        if not wanted or self._cards_ok:
+            return
+        try:
+            apps = await self.coordinator.client.get_apps()
+            have = {a.get("id") for a in apps.get("apps", []) if isinstance(a, dict)}
+            for feed in wanted:
+                if feed["slot"] in have:
+                    continue
+                body = card_body(feed["template"], {"main": f"slot:{feed['slot']}"})
+                await async_put_card(self.coordinator, feed["slot"], body)
+            self._cards_ok = True
+        except (HomeAssistantError, SmartGharApiError, SmartGharCannotConnect, ValueError) as err:
+            _LOGGER.debug("Display feed cards not created: %s", err)
 
     async def push_one(self, feed: dict[str, str]) -> bool:
         """Push one slot from its entity's current state. False if skipped/failed."""
         state = self.hass.states.get(feed["entity_id"])
-        value = feed_value(state.state if state else None)
+        attrs = dict(state.attributes) if state else {}
+        raw = state.state if state else None
+        if feed.get("attr"):
+            raw = str(attrs[feed["attr"]]) if feed["attr"] in attrs and attrs[feed["attr"]] is not None else None
+        value = feed_value(raw)
         if value is None:
             return False  # unknown/unavailable: leave the old value to go stale
+        slot = feed["slot"]
+        self._history[slot] = advance_history(self._history.get(slot), as_number(value))
         unit = feed.get("unit") or (state.attributes.get("unit_of_measurement") if state else None)
         label = feed.get("label") or (state.attributes.get("friendly_name") if state else None)
         try:
             body = push_body(
-                feed["slot"], value, unit=unit, label=label, icon=feed.get("icon") or None
+                feed["slot"], value, unit=unit, label=label, icon=feed.get("icon") or None,
+                **feed_push_kwargs(feed, attrs, self._history[slot]),
             )
             await self.coordinator.client.push(body)
         except ValueError as err:
