@@ -69,3 +69,31 @@ def display_devices(state: dict[str, Any] | None = None, config: dict[str, Any] 
     devices["devices"][0]["state"].update(state or {})
     devices["devices"][0]["config"].update(config or {})
     return devices
+
+
+# ---- lap F1 (v3 firmware) fixtures -------------------------------------------------
+# EVENTS_RING_JSON is the REAL output of the firmware's events ring: it is asserted
+# byte for byte in firmware_hub75/test_host/test_events.c (host test, not a device).
+EVENTS_RING_JSON = [
+    {"seq": 1, "type": "timer_done", "app": "tmr", "ts": 10},
+    {"seq": 2, "type": "reset_press", "app": "", "ts": 11},
+]
+# HAND-MADE from the cJSON code in components/pd_api/pd_api.c state_json (never run
+# on a device): the v3 state keys the lap F1 entities read.
+V3_STATE: dict[str, Any] = {
+    "pinned": None,
+    "slots_used": 2,
+    "push_seen_ts": 340,
+    "timers": [
+        {"app": "tmr", "state": "running", "remaining_s": 540, "duration_s": 900, "done_seq": 2},
+        {"app": "tea", "state": "idle", "remaining_s": 180, "duration_s": 180, "done_seq": 0},
+    ],
+    "counters": [{"app": "visitors", "value": 7}],
+    "scores": [{"app": "score", "a": 3, "b": 2}],
+    "events": EVENTS_RING_JSON,
+}
+V3_CONFIG: dict[str, Any] = {"touch_model": "apps", "theme": "smartghar"}
+
+
+def display_devices_v3(state: dict[str, Any] | None = None, config: dict[str, Any] | None = None):
+    return display_devices({**V3_STATE, **(state or {})}, {**V3_CONFIG, **(config or {})})

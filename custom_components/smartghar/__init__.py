@@ -28,6 +28,7 @@ from .const import (
     DOMAIN,
 )
 from .coordinator import SmartGharCoordinator
+from .display_events import async_setup_display_events
 from .display_feed import async_register_display_services, async_setup_display_feed
 from .speaker_logic import capabilities
 from .voice_ready import (
@@ -226,6 +227,8 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
 
     # PixelDisplay: push the HA entities the user mapped into the display's slots.
     async_setup_display_feed(hass, entry, coordinator)
+    # PixelDisplay: device events (state.events ring) as smartghar_display_event on the bus.
+    async_setup_display_events(hass, entry, coordinator)
 
     # Start the WebSocket push channel after platforms are wired up so
     # entities exist by the time the first snapshot arrives.

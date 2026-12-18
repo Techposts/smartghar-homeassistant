@@ -46,6 +46,12 @@ PUSH_DEFAULT_TTL_S = 600
 PUSH_MIN_TTL_S = 10
 PUSH_MAX_TTL_S = 86400
 
+# Device events (state.events, firmware lap F1): the ring keeps the last 8, oldest first.
+DISPLAY_EVENT_TYPES = (
+    "timer_done", "work_break", "habit_done", "reset_press", "alarm_ring", "countdown_zero",
+)
+EVENT_BUS_NAME = "smartghar_display_event"
+
 TOUCH_EVENT_TYPES = [
     "left_tap", "left_hold", "centre_tap", "centre_hold", "right_tap", "right_hold",
 ]
@@ -311,3 +317,51 @@ def feed_value(state: str | None) -> str | int | float | None:
     except ValueError:
         return state
     return int(number) if number.is_integer() and "." not in state else number
+
+
+def parse_events(raw: Any) -> list[dict[str, Any]]:
+    """state.events -> valid events sorted by seq. An entry needs an int seq >= 1
+    and a non-empty string type; app is "" when missing; ts stays the device's
+    seconds-since-boot (None when absent). Unknown types are kept (a newer
+    firmware may add some); anything malformed is skipped."""
+    events: list[dict[str, Any]] = []
+    if not isinstance(raw, list):
+        return events
+    for item in raw:
+        if not isinstance(item, dict):
+            continue
+        seq, etype = item.get("seq"), item.get("type")
+        if isinstance(seq, bool) or not isinstance(seq, int) or seq < 1:
+            continue
+        if not isinstance(etype, str) or not etype:
+            continue
+        app = item.get("app")
+        ts = item.get("ts")
+        events.append({
+            "seq": seq,
+            "type": etype,
+            "app": app if isinstance(app, str) else "",
+            "ts": ts if isinstance(ts, int) and not isinstance(ts, bool) else None,
+        })
+    events.sort(key=lambda e: e["seq"])
+    return events
+
+
+def new_events(raw: Any, last_seq: int | None) -> tuple[list[dict[str, Any]], int | None]:
+    """Which events to fire now, and the seq to remember.
+
+    last_seq None = first look: remember the newest seq and fire nothing (HA
+    start must not replay old events). Normal: every event with seq > last_seq.
+    Restart: the device reboots and its seq starts at 1 again, so a newest seq
+    BELOW last_seq means the whole ring is new. A reboot followed by more events
+    than the old seq before HA looks is not detectable (documented gap).
+    An empty or unreadable ring changes nothing."""
+    events = parse_events(raw)
+    if not events:
+        return [], last_seq
+    newest = events[-1]["seq"]
+    if last_seq is None:
+        return [], newest
+    if newest < last_seq:
+        return events, newest
+    return [e for e in events if e["seq"] > last_seq], max(newest, last_seq)
