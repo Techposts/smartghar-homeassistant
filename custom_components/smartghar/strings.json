@@ -429,16 +429,34 @@
           "voice_ready": "Voice-ready: let Assist see this device",
           "voice_satellite": "Voice assistant in this integration",
           "water_arrival_times": "Water arrival times (for example 06:30, 18:00)",
-          "display_feeds": "Display data feeds (one per line: slot_id = entity_id | label | unit | icon)"
+          "display_feeds": "Display data feeds (one per line: slot_id = entity_id | label | unit | icon)",
+          "edit_app": "Also change the settings of one app on the display"
         },
         "data_description": {
           "voice_satellite": "Connects to the speaker's voice assistant here, so it is one device. Unticking gives the speaker back to the stock Wyoming integration.",
-          "display_feeds": "Home Assistant entities the display shows. Example: tank1 = sensor.tank_level | Drinking | % | water"
+          "display_feeds": "Home Assistant entities the display shows. Example: tank1 = sensor.tank_level | Drinking | % | water",
+          "edit_app": "Optional. The next page lists that app's settings, read from the display itself."
         }
+      },
+      "app_params": {
+        "title": "App settings: {app}",
+        "description": "These settings come from the display. Leave a box empty to use the default.\n\n{help}",
+        "data": {}
       }
     },
     "error": {
-      "invalid_feeds": "One or more lines are not in the form: slot_id = entity_id | label | unit | icon"
+      "invalid_feeds": "One or more lines are not in the form: slot_id = entity_id | label | unit | icon",
+      "param_not_a_number": "Enter a whole number.",
+      "param_out_of_range": "The number is outside the range the display allows.",
+      "param_not_allowed": "Choose one of the listed values.",
+      "param_too_long": "The text is too long for the display.",
+      "param_bad_json": "Enter valid JSON of the right kind (a list in [ ], an object in { }).",
+      "param_required": "This setting is required.",
+      "param_bad_color": "Use #rrggbb or a theme colour name.",
+      "param_too_many": "Too many entries for this setting.",
+      "app_rejected": "The display did not accept these settings.",
+      "app_save_failed": "The display could not save the settings. Try again.",
+      "cannot_connect": "Failed to reach the display."
     }
   },
   "issues": {

@@ -17,6 +17,7 @@ from homeassistant import config_entries
 from homeassistant.const import CONF_HOST
 from homeassistant.core import callback
 from homeassistant.data_entry_flow import FlowResult
+from homeassistant.helpers import selector
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.service_info.zeroconf import ZeroconfServiceInfo
 
@@ -36,6 +37,14 @@ from .const import (
     DOMAIN,
 )
 from .display_logic import format_feed_slots, parse_feed_slots
+from .display_schema import (
+    app_choices,
+    build_params,
+    field_specs,
+    help_text,
+    to_form_value,
+    types_by_id,
+)
 from .serial_link import (
     SerialCoordinatorLink,
     SerialLinkError,
@@ -49,6 +58,8 @@ from .voice_options import (
 )
 
 _LOGGER = logging.getLogger(__name__)
+
+CONF_EDIT_APP = "edit_app"  # options form only, never stored
 
 
 class SmartGharConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
@@ -275,6 +286,10 @@ class SmartGharOptionsFlow(config_entries.OptionsFlow):
         coordinator = self.hass.data.get(DOMAIN, {}).get(self.config_entry.entry_id)
         opts = self.config_entry.options
         errors: dict[str, str] = {}
+        edit_app = ""
+        if user_input is not None and CONF_EDIT_APP in user_input:
+            edit_app = user_input[CONF_EDIT_APP] or ""
+            user_input = {k: v for k, v in user_input.items() if k != CONF_EDIT_APP}
         if user_input is not None and CONF_DISPLAY_FEEDS in user_input:
             # PixelDisplay: the multi-line text becomes the stored slot list.
             feeds, bad_lines = parse_feed_slots(user_input[CONF_DISPLAY_FEEDS])
@@ -283,6 +298,9 @@ class SmartGharOptionsFlow(config_entries.OptionsFlow):
             else:
                 user_input = {**user_input, CONF_DISPLAY_FEEDS: feeds}
         if user_input is not None and not errors:
+            if edit_app and await self._load_app_form(edit_app):
+                self._pending_options = user_input
+                return await self.async_step_app_params()
             return self.async_create_entry(data=user_input)
         schema: dict[Any, Any] = {
             vol.Optional(
@@ -305,6 +323,130 @@ class SmartGharOptionsFlow(config_entries.OptionsFlow):
                 else format_feed_slots(opts.get(CONF_DISPLAY_FEEDS))
             )
             schema[vol.Optional(CONF_DISPLAY_FEEDS, default=current)] = str
+            choices = await self._editable_apps(coordinator)
+            if choices:
+                schema[vol.Optional(CONF_EDIT_APP, default="")] = selector.SelectSelector(
+                    selector.SelectSelectorConfig(
+                        options=[{"value": "", "label": "-"}]
+                        + [{"value": k, "label": v} for k, v in choices.items()],
+                        mode=selector.SelectSelectorMode.DROPDOWN,
+                    )
+                )
         return self.async_show_form(
             step_id="init", data_schema=vol.Schema(schema), errors=errors
         )
+
+    # -- PixelDisplay: app parameters, generated from the device's GET /schema --------------
+    _pending_options: dict[str, Any]
+    _app_id: str
+    _app_type: dict[str, Any]
+    _app_params: dict[str, Any]
+    _schema_cache: dict[str, Any] | None = None
+
+    async def _schema(self, coordinator: Any) -> dict[str, dict[str, Any]]:
+        if self._schema_cache is None:
+            self._schema_cache = types_by_id(await coordinator.client.get_schema())
+        return self._schema_cache
+
+    async def _editable_apps(self, coordinator: Any) -> dict[str, str]:
+        """Apps with at least one parameter; {} when the device lacks the routes."""
+        if coordinator is None:
+            return {}
+        try:
+            known = await self._schema(coordinator)
+            return app_choices(await coordinator.client.get_apps(), known)
+        except Exception:  # noqa: BLE001 - a nicety: the options form must open whatever the display says
+            _LOGGER.debug("PixelDisplay app list/schema unavailable for the options form", exc_info=True)
+            return {}
+
+    async def _load_app_form(self, app_id: str) -> bool:
+        coordinator = self.hass.data.get(DOMAIN, {}).get(self.config_entry.entry_id)
+        try:
+            known = await self._schema(coordinator)
+            apps = await coordinator.client.get_apps()
+        except (SmartGharApiError, SmartGharCannotConnect, AttributeError):
+            return False
+        for a in apps.get("apps", []) if isinstance(apps, dict) else []:
+            if isinstance(a, dict) and a.get("id") == app_id and a.get("type") in known:
+                self._app_id = app_id
+                self._app_type = known[a["type"]]
+                params = a.get("params")
+                self._app_params = params if isinstance(params, dict) else {}
+                return True
+        return False
+
+    async def async_step_app_params(
+        self, user_input: dict[str, Any] | None = None
+    ) -> FlowResult:
+        errors: dict[str, str] = {}
+        if user_input is not None:
+            params, field_errors = build_params(self._app_type, user_input)
+            errors = dict(field_errors)
+            if not errors:
+                coordinator = self.hass.data.get(DOMAIN, {}).get(self.config_entry.entry_id)
+                err = await self._save_app(coordinator, params)
+                if err:
+                    errors["base"] = err
+                else:
+                    return self.async_create_entry(data=self._pending_options)
+        schema: dict[Any, Any] = {}
+        for spec in field_specs(self._app_type):
+            current = (
+                user_input[spec["key"]]
+                if user_input is not None and spec["key"] in user_input
+                else to_form_value(spec, self._app_params.get(spec["key"]))
+            )
+            marker = vol.Required if spec["required"] else vol.Optional
+            key = marker(spec["key"], default=current) if current not in (None, "") else marker(spec["key"])
+            schema[key] = self._selector_for(spec)
+        return self.async_show_form(
+            step_id="app_params",
+            data_schema=vol.Schema(schema),
+            errors=errors,
+            description_placeholders={
+                "app": self._app_id,
+                "help": help_text(self._app_type),
+            },
+        )
+
+    @staticmethod
+    def _selector_for(spec: dict[str, Any]) -> Any:
+        kind = spec["kind"]
+        if kind == "bool":
+            return selector.BooleanSelector()
+        if kind == "int":
+            return selector.NumberSelector(
+                selector.NumberSelectorConfig(
+                    min=spec["min"], max=spec["max"], step=1,
+                    mode=selector.NumberSelectorMode.BOX,
+                )
+            )
+        if kind == "enum" and spec["options"]:
+            opts = [{"value": o, "label": o} for o in spec["options"]]
+            if not spec["required"]:
+                opts.insert(0, {"value": "", "label": "-"})  # unset (e.g. no icon)
+            return selector.SelectSelector(
+                selector.SelectSelectorConfig(
+                    options=opts, mode=selector.SelectSelectorMode.DROPDOWN
+                )
+            )
+        return selector.TextSelector()
+
+    async def _save_app(self, coordinator: Any, params: dict[str, Any]) -> str | None:
+        """PUT /apps/<id> with the list `rev`; one re-read and retry on 409 stale_rev.
+        Returns an error key for the form, or None when the device accepted it."""
+        for attempt in (1, 2):
+            try:
+                apps = await coordinator.client.get_apps()
+                rev = apps.get("rev") if isinstance(apps, dict) else None
+                if isinstance(rev, bool) or not isinstance(rev, int):
+                    return "app_save_failed"
+                await coordinator.client.put_app(self._app_id, {"rev": rev, "params": params})
+                return None
+            except SmartGharApiError as err:
+                if attempt == 1 and err.status == 409 and err.error == "stale_rev":
+                    continue
+                return "app_rejected" if err.status == 400 else "app_save_failed"
+            except SmartGharCannotConnect:
+                return "cannot_connect"
+        return "app_save_failed"

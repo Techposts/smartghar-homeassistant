@@ -277,6 +277,15 @@ class SmartGharHubClient:
         one last read; a stale one is a 409 the caller re-reads and retries."""
         return await self._put("/api/v1/apps", {"rev": rev, "apps": apps})
 
+    async def get_schema(self) -> dict[str, Any]:
+        """App types, their parameters, limits, templates, commands. GET /api/v1/schema."""
+        return await self._get("/api/v1/schema")
+
+    async def put_app(self, app_id: str, body: dict[str, Any]) -> dict[str, Any]:
+        """Edit one app (partial body, e.g. {"rev": n, "params": {...}}).
+        PUT /api/v1/apps/<id>; a stale `rev` is a 409 `stale_rev`."""
+        return await self._put(f"/api/v1/apps/{app_id}", body)
+
     async def put_card(self, card_id: str, body: dict[str, Any]) -> dict[str, Any]:
         """Create or replace the app of type `card` with this id. PUT /api/v1/cards/<id>.
         `body` is display_logic.card_body() plus `rev` (read it from get_apps(); a stale
