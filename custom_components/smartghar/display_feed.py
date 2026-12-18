@@ -34,16 +34,24 @@ from .api import SmartGharApiError, SmartGharCannotConnect
 from .const import CONF_DISPLAY_FEEDS, DEVICE_KIND_DISPLAY, DOMAIN
 from .coordinator import SmartGharCoordinator
 from .display_logic import (
+    CARD_ID_RE,
     PUSH_DEFAULT_TTL_S,
     PUSH_MIN_INTERVAL_S,
+    card_body,
+    command_body,
+    counter_command,
     feed_value,
     message_command,
+    push_batch_body,
     push_body,
 )
 
 _LOGGER = logging.getLogger(__name__)
 
-DISPLAY_SERVICES = ("display_message", "display_clear", "display_push")
+DISPLAY_SERVICES = (
+    "display_message", "display_clear", "display_push", "display_card",
+    "display_counter", "display_command",
+)
 
 
 class DisplayFeed:
@@ -185,14 +193,57 @@ MESSAGE_SCHEMA = vol.Schema({
     vol.Optional("priority"): vol.In(["normal", "urgent"]),
 })
 CLEAR_SCHEMA = vol.Schema(_TARGET)
-PUSH_SCHEMA = vol.Schema({
+def _push_schema(data: dict[str, Any]) -> dict[str, Any]:
+    """Either one slot (slot + value) or a batch (items), never both."""
+    if "items" in data:
+        if "slot" in data or "value" in data:
+            raise vol.Invalid("use either slot and value, or items")
+    elif "slot" not in data or "value" not in data:
+        raise vol.Invalid("slot and value are required (or items for a batch)")
+    return data
+
+
+PUSH_SCHEMA = vol.All(
+    vol.Schema({
+        **_TARGET,
+        vol.Optional("slot"): cv.string,
+        vol.Optional("value"): vol.Any(cv.string, vol.Coerce(float)),
+        vol.Optional("unit"): cv.string,
+        vol.Optional("label"): cv.string,
+        vol.Optional("icon"): cv.string,
+        vol.Optional("ttl"): vol.All(vol.Coerce(int), vol.Range(min=1, max=604800)),
+        vol.Optional("trend"): vol.In(["up", "down", "flat"]),
+        vol.Optional("delta"): cv.string,
+        vol.Optional("level"): vol.All(vol.Coerce(float), vol.Range(min=0, max=100)),
+        vol.Optional("series"): vol.All(cv.ensure_list, [vol.Coerce(float)]),
+        vol.Optional("color"): cv.string,
+        vol.Optional("items"): vol.All(cv.ensure_list, [dict]),
+    }),
+    _push_schema,
+)
+CARD_SCHEMA = vol.Schema({
     **_TARGET,
-    vol.Required("slot"): cv.string,
-    vol.Required("value"): vol.Any(cv.string, vol.Coerce(float)),
-    vol.Optional("unit"): cv.string,
-    vol.Optional("label"): cv.string,
+    vol.Required("id"): cv.string,
+    vol.Required("template"): cv.string,
+    vol.Optional("bind"): dict,
+    vol.Optional("pages"): list,
+    vol.Optional("dwell"): vol.Coerce(int),
     vol.Optional("icon"): cv.string,
-    vol.Optional("ttl"): vol.All(vol.Coerce(int), vol.Range(min=10, max=86400)),
+    vol.Optional("color"): cv.string,
+    vol.Optional("enabled"): cv.boolean,
+    vol.Optional("schedule"): dict,
+    vol.Optional("rules"): dict,
+})
+COUNTER_SCHEMA = vol.Schema({
+    **_TARGET,
+    vol.Required("action"): vol.In(["inc", "dec", "set", "reset"]),
+    vol.Required("app"): cv.string,
+    vol.Optional("value"): vol.Coerce(float),
+})
+COMMAND_SCHEMA = vol.Schema({
+    **_TARGET,
+    vol.Required("command"): cv.string,
+    vol.Optional("params"): dict,
 })
 
 
@@ -211,7 +262,7 @@ def _target(hass: HomeAssistant, entity_id: str) -> tuple[SmartGharCoordinator, 
 
 
 async def async_register_display_services(hass: HomeAssistant) -> None:
-    """Register smartghar.display_message / display_clear / display_push. Idempotent."""
+    """Register the display services (DISPLAY_SERVICES). Idempotent."""
     if hass.services.has_service(DOMAIN, "display_message"):
         return
 
@@ -232,21 +283,84 @@ async def async_register_display_services(hass: HomeAssistant) -> None:
 
     async def _push(call: ServiceCall) -> None:
         coordinator, _ = _target(hass, call.data["entity_id"])
-        value = call.data["value"]
-        if isinstance(value, float) and value.is_integer():
-            value = int(value)
         try:
-            body = push_body(
-                call.data["slot"], value, call.data.get("unit"), call.data.get("label"),
-                call.data.get("icon"), call.data.get("ttl"),
-            )
+            if "items" in call.data:
+                body = push_batch_body(call.data["items"])
+            else:
+                value = call.data["value"]
+                if isinstance(value, float) and value.is_integer():
+                    value = int(value)
+                body = push_body(
+                    call.data["slot"], value, call.data.get("unit"), call.data.get("label"),
+                    call.data.get("icon"), call.data.get("ttl"), trend=call.data.get("trend"),
+                    delta=call.data.get("delta"), level=call.data.get("level"),
+                    series=call.data.get("series"), color=call.data.get("color"),
+                )
         except ValueError as err:
             raise HomeAssistantError(str(err)) from err
         await _send(coordinator.client.push(body))
 
+    async def _card(call: ServiceCall) -> None:
+        coordinator, _ = _target(hass, call.data["entity_id"])
+        card_id = call.data["id"]
+        if not CARD_ID_RE.match(card_id):
+            raise HomeAssistantError("id must be 1-15 characters of a-z, 0-9 and _")
+        try:
+            body = card_body(
+                call.data["template"], call.data.get("bind"), pages=call.data.get("pages"),
+                dwell_s=call.data.get("dwell"), icon=call.data.get("icon"),
+                color=call.data.get("color"), enabled=call.data.get("enabled"),
+                schedule=call.data.get("schedule"), rules=call.data.get("rules"),
+            )
+        except ValueError as err:
+            raise HomeAssistantError(str(err)) from err
+        await async_put_card(coordinator, card_id, body)
+
+    async def _counter(call: ServiceCall) -> None:
+        coordinator, device_id = _target(hass, call.data["entity_id"])
+        try:
+            cmd, params = counter_command(
+                call.data["action"], call.data["app"], call.data.get("value")
+            )
+        except ValueError as err:
+            raise HomeAssistantError(str(err)) from err
+        await _send(coordinator.client.device_command(device_id, cmd, params))
+
+    async def _command(call: ServiceCall) -> None:
+        coordinator, device_id = _target(hass, call.data["entity_id"])
+        try:
+            params = command_body(call.data["command"], call.data.get("params"))
+        except ValueError as err:
+            raise HomeAssistantError(str(err)) from err
+        await _send(coordinator.client.device_command(device_id, call.data["command"], params))
+
     hass.services.async_register(DOMAIN, "display_message", _message, schema=MESSAGE_SCHEMA)
     hass.services.async_register(DOMAIN, "display_clear", _clear, schema=CLEAR_SCHEMA)
     hass.services.async_register(DOMAIN, "display_push", _push, schema=PUSH_SCHEMA)
+    hass.services.async_register(DOMAIN, "display_card", _card, schema=CARD_SCHEMA)
+    hass.services.async_register(DOMAIN, "display_counter", _counter, schema=COUNTER_SCHEMA)
+    hass.services.async_register(DOMAIN, "display_command", _command, schema=COMMAND_SCHEMA)
+
+
+async def async_put_card(
+    coordinator: SmartGharCoordinator, card_id: str, body: dict[str, Any]
+) -> None:
+    """PUT /cards/<id> with the app list's `rev`: read it, send, and on 409 stale_rev
+    read it once more and retry once (another client changed the list in between)."""
+    for attempt in (1, 2):
+        try:
+            apps = await coordinator.client.get_apps()
+            rev = apps.get("rev") if isinstance(apps, dict) else None
+            if isinstance(rev, bool) or not isinstance(rev, int):
+                raise HomeAssistantError("The display did not report its app list revision")
+            await coordinator.client.put_card(card_id, {**body, "rev": rev})
+            return
+        except SmartGharApiError as err:
+            if attempt == 1 and err.status == 409 and err.error == "stale_rev":
+                continue
+            raise HomeAssistantError(f"The display did not accept the card: {err}") from err
+        except SmartGharCannotConnect as err:
+            raise HomeAssistantError(f"The display did not accept the card: {err}") from err
 
 
 async def _send(call: Any) -> None:

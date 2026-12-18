@@ -33,10 +33,12 @@ CAP_PRESENCE = "presence"
 # Select option meaning "go back to the app rotation" (PUT app "").
 ROTATION_OPTION = "rotation"
 
-MESSAGE_MAX_BYTES = 160
+# Limits follow the firmware schema (`schema.limits`, firmware lap F1): the device cuts a message at 95 bytes
+# (HA used to allow 160) and takes duration_s 1..600.
+MESSAGE_MAX_BYTES = 95
 MESSAGE_DEFAULT_S = 15
-MESSAGE_MIN_S = 3
-MESSAGE_MAX_S = 300
+MESSAGE_MIN_S = 1
+MESSAGE_MAX_S = 600
 
 # Data slots: the device keeps a small fixed table; ids are short slugs.
 SLOT_ID_RE = re.compile(r"^[a-z0-9_]{1,16}$")
@@ -44,7 +46,7 @@ SLOT_ID_RE = re.compile(r"^[a-z0-9_]{1,16}$")
 PUSH_MIN_INTERVAL_S = 5.0
 PUSH_DEFAULT_TTL_S = 600
 PUSH_MIN_TTL_S = 10
-PUSH_MAX_TTL_S = 86400
+PUSH_MAX_TTL_S = 604800     # firmware limit ttl_s 1..604800 (default 900); HA keeps its own default of 600 and a floor of 10
 
 # Device events (state.events, firmware lap F1): the ring keeps the last 8, oldest first.
 DISPLAY_EVENT_TYPES = (
@@ -239,6 +241,12 @@ def push_body(
     label: str | None = None,
     icon: str | None = None,
     ttl: int | None = None,
+    *,
+    trend: str | None = None,
+    delta: str | None = None,
+    level: Any = None,
+    series: Any = None,
+    color: str | None = None,
 ) -> dict[str, Any]:
     """Body for POST /api/v1/push (spec 3.3). Raises ValueError on a bad slot or
     a value that is not a string or number. ttl is clamped to 10 s..24 h."""
@@ -257,12 +265,236 @@ def push_body(
         body["label"] = label[:16]
     if icon:
         body["icon"] = icon
-    # A percentage also goes as `level` so a bar app can draw it (spec 3.3).
+    # A percentage also goes as `level` so a bar app can draw it (spec 3.3); an explicit level wins.
     if unit == "%":
         number = as_number(value)
         if number is not None:
             body["level"] = min(max(int(round(number)), 0), 100)
+    if trend in PUSH_TRENDS:
+        body["trend"] = trend
+    if delta:
+        body["delta"] = str(delta)[:PUSH_DELTA_MAX]
+    explicit = as_number(level)
+    if explicit is not None:
+        body["level"] = min(max(int(round(explicit)), 0), 100)
+    points = series_points(series)
+    if points:
+        body["series"] = points
+    if color:
+        body["color"] = color
     return body
+
+
+PUSH_TRENDS = ("up", "down", "flat")
+PUSH_DELTA_MAX = 10
+PUSH_SERIES_MAX = 32
+PUSH_BATCH_MAX = 8
+
+
+def series_points(raw: Any) -> list[float | int]:
+    """A list of numbers (or numeric strings) -> at most the newest 32, whole
+    numbers kept as ints. Anything else is dropped; bad entries are skipped."""
+    if not isinstance(raw, (list, tuple)):
+        return []
+    points: list[float | int] = []
+    for item in raw:
+        number = as_number(item)
+        if number is None or number != number or number in (float("inf"), float("-inf")):
+            continue
+        points.append(int(number) if number.is_integer() else round(number, 3))
+    return points[-PUSH_SERIES_MAX:]
+
+
+def push_batch_body(items: Any) -> dict[str, Any]:
+    """Body for POST /api/v1/push with several items: {"items":[<=8]}. Each item
+    is a dict of push_body() arguments (slot, value, unit, label, icon, ttl, trend,
+    delta, level, series, color). All or nothing, like the device. Raises ValueError."""
+    if not isinstance(items, list) or not items:
+        raise ValueError("items must be a list with at least one item")
+    if len(items) > PUSH_BATCH_MAX:
+        raise ValueError(f"at most {PUSH_BATCH_MAX} items per push")
+    built = []
+    for number, item in enumerate(items, start=1):
+        if not isinstance(item, dict) or "slot" not in item or "value" not in item:
+            raise ValueError(f"item {number}: needs slot and value")
+        unknown = set(item) - _PUSH_ITEM_KEYS
+        if unknown:
+            raise ValueError(f"item {number}: unknown field {sorted(unknown)[0]}")
+        value = item["value"]
+        if isinstance(value, float) and value.is_integer():
+            value = int(value)
+        try:
+            built.append(push_body(
+                item["slot"], value, item.get("unit"), item.get("label"), item.get("icon"),
+                item.get("ttl"), trend=item.get("trend"), delta=item.get("delta"),
+                level=item.get("level"), series=item.get("series"), color=item.get("color"),
+            ))
+        except ValueError as err:
+            raise ValueError(f"item {number}: {err}") from err
+    return {"items": built}
+
+
+_PUSH_ITEM_KEYS = {
+    "slot", "value", "unit", "label", "icon", "ttl", "trend", "delta", "level", "series", "color",
+}
+
+# ---- cards (PUT /api/v1/cards/<id>), generic commands, counters -------------------------
+
+CARD_TEMPLATES = (
+    "hero", "gauge", "ticker", "marquee", "rows3", "list", "bars", "compare2", "timer",
+    "elapsed", "alert", "scene", "clock", "counter", "scoreboard", "qr", "spark",
+)
+CARD_ID_RE = re.compile(r"^[a-z0-9_]{1,15}$")
+CARD_BIND_MAX = 8
+CARD_PAGES_MAX = 4
+CARD_LITERAL_MAX = 47
+CARD_DWELL = (2, 300)
+_HHMM_RE = re.compile(r"^([01]\d|2[0-3]):[0-5]\d$")
+
+
+def _bind_map(raw: Any, where: str) -> dict[str, str]:
+    if not isinstance(raw, dict) or not raw:
+        raise ValueError(f"{where}: bind must be a map of field -> slot:<id> or a literal")
+    if len(raw) > CARD_BIND_MAX:
+        raise ValueError(f"{where}: at most {CARD_BIND_MAX} bound fields")
+    out: dict[str, str] = {}
+    for key, value in raw.items():
+        if not isinstance(key, str) or not re.match(r"^[a-z0-9_]{1,7}$", key):
+            raise ValueError(f"{where}: bad field name {key!r}")
+        if isinstance(value, bool) or not isinstance(value, (str, int, float)):
+            raise ValueError(f"{where}: {key} must be text or a number")
+        text = value if isinstance(value, str) else f"{value:g}"
+        if text.startswith("slot:"):
+            if not SLOT_ID_RE.match(text[5:]):
+                raise ValueError(f"{where}: {key} names a bad slot id")
+        elif not text or len(text) > CARD_LITERAL_MAX:
+            raise ValueError(f"{where}: {key} must be 1-{CARD_LITERAL_MAX} characters")
+        out[key] = text
+    return out
+
+
+def _dwell(value: Any, where: str) -> int:
+    number = as_number(value)
+    if number is None or not CARD_DWELL[0] <= number <= CARD_DWELL[1]:
+        raise ValueError(f"{where}: dwell_s must be {CARD_DWELL[0]}-{CARD_DWELL[1]}")
+    return int(number)
+
+
+def card_body(
+    template: str,
+    bind: Any = None,
+    *,
+    pages: Any = None,
+    dwell_s: Any = None,
+    icon: str | None = None,
+    color: str | None = None,
+    enabled: bool | None = None,
+    schedule: Any = None,
+    rules: Any = None,
+) -> dict[str, Any]:
+    """Body of PUT /api/v1/cards/<id> WITHOUT `rev` (the caller reads it from
+    GET /apps). Mirrors the firmware card: template + bind + pages + dwell + icon +
+    color + enabled + schedule + rules. Raises ValueError with a plain message."""
+    if template not in CARD_TEMPLATES:
+        raise ValueError(f"template must be one of {', '.join(CARD_TEMPLATES)}")
+    body: dict[str, Any] = {"template": template}
+    if bind is not None:
+        body["bind"] = _bind_map(bind, "bind")
+    if pages is not None:
+        if not isinstance(pages, list) or not pages or len(pages) > CARD_PAGES_MAX:
+            raise ValueError(f"pages must be a list of 1-{CARD_PAGES_MAX} pages")
+        built = []
+        for number, page in enumerate(pages, start=1):
+            if not isinstance(page, dict):
+                raise ValueError(f"page {number}: must be a map with bind and dwell_s")
+            item: dict[str, Any] = {"bind": _bind_map(page.get("bind"), f"page {number}")}
+            if page.get("dwell_s") is not None:
+                item["dwell_s"] = _dwell(page["dwell_s"], f"page {number}")
+            built.append(item)
+        body["pages"] = built
+    if dwell_s is not None:
+        body["dwell_s"] = _dwell(dwell_s, "card")
+    if icon:
+        body["icon"] = icon
+    if color:
+        body["color"] = color
+    if enabled is not None:
+        body["enabled"] = bool(enabled)
+    if schedule is not None:
+        if (not isinstance(schedule, dict) or not _HHMM_RE.match(str(schedule.get("from", "")))
+                or not _HHMM_RE.match(str(schedule.get("to", "")))):
+            raise ValueError("schedule needs from and to as HH:MM")
+        body["schedule"] = {"from": schedule["from"], "to": schedule["to"]}
+    if rules is not None:
+        if not isinstance(rules, dict) or set(rules) - _CARD_RULE_KEYS:
+            raise ValueError("rules: only only_if_present, alert_above, alert_below, priority")
+        built_rules: dict[str, Any] = {}
+        if "only_if_present" in rules:
+            built_rules["only_if_present"] = bool(rules["only_if_present"])
+        for key in ("alert_above", "alert_below"):
+            if rules.get(key) is not None:
+                number = as_number(rules[key])
+                if number is None:
+                    raise ValueError(f"rules: {key} must be a number")
+                built_rules[key] = number
+        if rules.get("priority") is not None:
+            if rules["priority"] not in ("normal", "urgent"):
+                raise ValueError("rules: priority is normal or urgent")
+            built_rules["priority"] = rules["priority"]
+        body["rules"] = built_rules
+    return body
+
+
+_CARD_RULE_KEYS = {"only_if_present", "alert_above", "alert_below", "priority"}
+
+# Commands of POST /api/v1/devices/1/command and the argument names each takes
+# (firmware schema `commands`; the device validates the values and answers 400
+# unknown_field for any other name). `message` has its own service and `clear`
+# its own button, but they are allowed here too.
+DEVICE_COMMANDS: dict[str, tuple[str, ...]] = {
+    "next_app": (), "prev_app": (), "pin": ("app",), "unpin": (),
+    "show_app": ("app", "seconds"),
+    "message": ("text", "icon", "color", "priority", "duration_s", "repeat"),
+    "clear": (), "screen_on": (), "screen_off": (),
+    "play_animation": ("effect", "asset", "speed", "density", "seconds"),
+    "timer_start": ("app",), "timer_stop": ("app",), "timer_reset": ("app",),
+    "stopwatch_start": ("app",), "stopwatch_stop": ("app",), "stopwatch_reset": ("app",),
+    "stopwatch_lap": ("app",),
+    "counter_inc": ("app",), "counter_dec": ("app",), "counter_set": ("app", "value"),
+    "counter_reset": ("app",),
+    "score_inc": ("app", "team", "delta"), "score_reset": ("app",),
+    "alarm_snooze": ("app",), "alarm_stop": ("app",), "sign_set": ("app", "state"),
+}
+COUNTER_ACTIONS = ("inc", "dec", "set", "reset")
+
+
+def command_body(cmd: str, params: Any = None) -> dict[str, Any]:
+    """(cmd, params) for device_command(), checked against DEVICE_COMMANDS.
+    Raises ValueError for an unknown command or an argument the command does not take."""
+    if cmd not in DEVICE_COMMANDS:
+        raise ValueError(f"unknown command {cmd!r}")
+    if params is None:
+        params = {}
+    if not isinstance(params, dict):
+        raise ValueError("params must be a map")
+    unknown = set(params) - set(DEVICE_COMMANDS[cmd])
+    if unknown:
+        raise ValueError(f"{cmd} does not take {sorted(unknown)[0]}")
+    return {k: v for k, v in params.items() if v is not None}
+
+
+def counter_command(action: str, app: str, value: Any = None) -> tuple[str, dict[str, Any]]:
+    """display_counter -> (command, params): counter_inc|dec|reset{app}, counter_set{app, value}."""
+    if action not in COUNTER_ACTIONS:
+        raise ValueError(f"action must be one of {', '.join(COUNTER_ACTIONS)}")
+    if not isinstance(app, str) or not CARD_ID_RE.match(app):
+        raise ValueError("app must be a counter app id")
+    if action == "set":
+        number = as_number(value)
+        if number is None or not number.is_integer() or not -999999 <= number <= 999999:
+            raise ValueError("set needs a whole number from -999999 to 999999")
+        return "counter_set", {"app": app, "value": int(number)}
+    return f"counter_{action}", {"app": app}
 
 
 def parse_feed_slots(text: str | None) -> tuple[list[dict[str, str]], list[str]]:

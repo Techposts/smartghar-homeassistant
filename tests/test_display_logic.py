@@ -78,17 +78,17 @@ def test_message_command_payload():
     full = dl.message_command(
         " Door ", duration=999, icon="door", color="#ff0000", repeat=50, priority="urgent"
     )
-    assert full == {"text": "Door", "duration_s": 300, "icon": "door", "color": "#ff0000",
+    assert full == {"text": "Door", "duration_s": 600, "icon": "door", "color": "#ff0000",
                     "repeat": 10, "priority": "urgent"}
-    assert dl.message_command("x", duration=1)["duration_s"] == 3
+    assert dl.message_command("x", duration=1)["duration_s"] == 1
     assert "priority" not in dl.message_command("x", priority="bogus")
-    for bad in ("", "   ", "x" * 161, "ह" * 54):  # 54 Devanagari chars = 162 bytes
+    for bad in ("", "   ", "x" * 96, "ह" * 32):  # 32 Devanagari chars = 96 bytes (the panel cuts at 95; lap F1)
         try:
             dl.message_command(bad)
         except ValueError:
             continue
         raise AssertionError(f"accepted {bad!r}")
-    assert dl.message_command("ह" * 53)["text"]  # 159 bytes
+    assert dl.message_command("ह" * 31)["text"]  # 93 bytes
 
 
 def test_push_body_payload():
@@ -98,7 +98,7 @@ def test_push_body_payload():
     }
     assert dl.push_body("t", 21.5, ttl=1)["value"] == "21.5"
     assert dl.push_body("t", 21.5, ttl=1)["ttl_s"] == 10
-    assert dl.push_body("t", "open", ttl=10**9)["ttl_s"] == 86400
+    assert dl.push_body("t", "open", ttl=10**9)["ttl_s"] == 604800
     assert dl.push_body("t", "x", label="L" * 40)["label"] == "L" * 16
     assert "level" not in dl.push_body("t", "open", unit="%")  # not numeric
     for slot, value in (("Bad Slot", 1), ("", 1), ("a" * 17, 1), ("ok", None), ("ok", True),

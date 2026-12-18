@@ -151,19 +151,19 @@ display_message:
           integration: smartghar
     text:
       name: Text
-      description: Up to 160 bytes of UTF-8.
+      description: Up to 95 bytes of UTF-8 (the panel's limit).
       required: true
       example: "Dinner is ready"
       selector:
         text:
     duration:
       name: Duration
-      description: Seconds on the panel, 3 to 300 (default 15).
+      description: Seconds on the panel, 1 to 600 (default 15).
       required: false
       selector:
         number:
-          min: 3
-          max: 300
+          min: 1
+          max: 600
           unit_of_measurement: s
     icon:
       name: Icon
@@ -208,10 +208,11 @@ display_clear:
 display_push:
   name: Push a value to a display slot
   description: >
-    Put a value into one of the display's data slots (an `ha_entity` or
-    `tanksync` app shows it). Without a refresh inside the TTL the display shows
-    the value with a stale dot. For steady feeds use the display's options
-    (data feeds) instead of an automation.
+    Put a value into one of the display's data slots (a card bound to
+    `slot:<id>` shows it). Without a refresh inside the TTL the display shows
+    the value with a stale dot. Give `slot` and `value` for one slot, or `items`
+    (up to 8, all or nothing) for several in one call. For steady feeds use the
+    display's options (data feeds) instead of an automation.
   fields:
     entity_id:
       name: Display entity
@@ -223,18 +224,19 @@ display_push:
     slot:
       name: Slot
       description: Slot id, 1 to 16 characters of a-z, 0-9 and _.
-      required: true
+      required: false
       example: tank1
       selector:
         text:
     value:
       name: Value
-      required: true
+      required: false
       example: "67"
       selector:
         text:
     unit:
       name: Unit
+      description: Up to 6 characters.
       required: false
       selector:
         text:
@@ -251,10 +253,198 @@ display_push:
         text:
     ttl:
       name: Time to live
-      description: Seconds before the value counts as stale (10 to 86400, default 600).
+      description: Seconds before the value counts as stale (1 to 604800, default 600).
       required: false
       selector:
         number:
-          min: 10
-          max: 86400
+          min: 1
+          max: 604800
           unit_of_measurement: s
+    trend:
+      name: Trend
+      required: false
+      selector:
+        select:
+          options: [up, down, flat]
+    delta:
+      name: Change text
+      description: Up to 10 characters, for example "+0.9%".
+      required: false
+      selector:
+        text:
+    level:
+      name: Level
+      description: 0 to 100, drawn as a bar or gauge by the card.
+      required: false
+      selector:
+        number:
+          min: 0
+          max: 100
+    series:
+      name: Series
+      description: A list of up to 32 numbers for a sparkline (the newest 32 are kept).
+      required: false
+      example: "[1, 3, 2, 5]"
+      selector:
+        object:
+    color:
+      name: Colour
+      description: "#rrggbb or a theme role."
+      required: false
+      selector:
+        text:
+    items:
+      name: Items
+      description: >
+        A batch instead of slot and value: up to 8 maps, each with slot, value
+        and any of unit, label, icon, ttl, trend, delta, level, series, color.
+      required: false
+      example: '[{"slot": "a1", "value": 5}, {"slot": "a2", "value": 9, "unit": "kW"}]'
+      selector:
+        object:
+
+display_card:
+  name: Create or change a card on the display
+  description: >
+    Make (or replace) an app of type card: a template filled from slots or
+    fixed text. Bind a field to a slot with "slot:<id>" and fill that slot with
+    display_push. The card shows in the rotation with the other apps (the
+    display holds at most 8 cards).
+  fields:
+    entity_id:
+      name: Display entity
+      description: Any entity of the display.
+      required: true
+      selector:
+        entity:
+          integration: smartghar
+    id:
+      name: Card id
+      description: 1 to 15 characters of a-z, 0-9 and _. Same id again replaces the card.
+      required: true
+      example: tank
+      selector:
+        text:
+    template:
+      name: Template
+      required: true
+      selector:
+        select:
+          options: [hero, gauge, ticker, marquee, rows3, list, bars, compare2, timer, elapsed, alert, scene, clock, counter, scoreboard, qr, spark]
+    bind:
+      name: Fields
+      description: >
+        Field to slot or text, for example {"main": "slot:tank1", "label": "Tank"}.
+        The fields each template takes are in the display's own page and GET /schema.
+      required: false
+      example: '{"main": "slot:tank1", "label": "Tank"}'
+      selector:
+        object:
+    pages:
+      name: Pages
+      description: Up to 4 pages, each {"bind": {...}, "dwell_s": 6}, shown one after another.
+      required: false
+      selector:
+        object:
+    dwell:
+      name: Seconds on the panel
+      description: 2 to 300 (default 8).
+      required: false
+      selector:
+        number:
+          min: 2
+          max: 300
+          unit_of_measurement: s
+    icon:
+      name: Icon
+      required: false
+      selector:
+        text:
+    color:
+      name: Colour
+      description: "#rrggbb or a theme role."
+      required: false
+      selector:
+        text:
+    enabled:
+      name: Show in the rotation
+      required: false
+      selector:
+        boolean:
+    schedule:
+      name: Hours
+      description: Only show between two times, {"from": "08:00", "to": "22:00"}.
+      required: false
+      selector:
+        object:
+    rules:
+      name: Rules
+      description: >
+        {"only_if_present": true, "alert_above": 80, "alert_below": 20, "priority": "urgent"}.
+      required: false
+      selector:
+        object:
+
+display_counter:
+  name: Change a counter on the display
+  description: >
+    Add, take away, set or reset a counter app. A pushed value does not set a
+    counter: use this service.
+  fields:
+    entity_id:
+      name: Display entity
+      description: Any entity of the display.
+      required: true
+      selector:
+        entity:
+          integration: smartghar
+    action:
+      name: Action
+      required: true
+      selector:
+        select:
+          options: [inc, dec, set, reset]
+    app:
+      name: Counter app id
+      description: The id of the counter app on the display.
+      required: true
+      selector:
+        text:
+    value:
+      name: Value
+      description: For set: a whole number from -999999 to 999999.
+      required: false
+      selector:
+        number:
+          min: -999999
+          max: 999999
+          mode: box
+
+display_command:
+  name: Send any command to the display
+  description: >
+    The generic command: next_app, prev_app, pin, unpin, show_app, message, clear,
+    screen_on, screen_off, play_animation, timer_start/stop/reset,
+    stopwatch_start/stop/reset/lap, counter_inc/dec/set/reset, score_inc,
+    score_reset, alarm_snooze, alarm_stop, sign_set. The display checks the
+    arguments and says what is wrong.
+  fields:
+    entity_id:
+      name: Display entity
+      description: Any entity of the display.
+      required: true
+      selector:
+        entity:
+          integration: smartghar
+    command:
+      name: Command
+      required: true
+      example: show_app
+      selector:
+        text:
+    params:
+      name: Arguments
+      description: A map of the command's arguments, for example {"app": "tank", "seconds": 20}.
+      required: false
+      selector:
+        object:

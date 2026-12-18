@@ -6,14 +6,27 @@ firmware's source). Nothing here is verified on a device or a real Home Assistan
 """
 from __future__ import annotations
 
+import pytest
+from homeassistant.const import ATTR_ENTITY_ID
 from homeassistant.core import callback
+from homeassistant.exceptions import HomeAssistantError
+from homeassistant.helpers import entity_registry as er
 
 from custom_components.smartghar.display_logic import (
     EVENT_BUS_NAME,
+    card_body,
+    command_body,
+    counter_command,
+    message_command,
     new_events,
     parse_events,
+    push_batch_body,
+    push_body,
+    series_points,
 )
 
+from .conftest import BASE, calls
+from .fixtures import HUB_ID
 from .fixtures_display import DISPLAY_INFO, EVENTS_RING_JSON, display_devices_v3
 
 # ---- pure: which events fire --------------------------------------------------------
@@ -85,3 +98,155 @@ async def test_bus_events_fire_once_per_seq(hass, setup_auvra) -> None:
     deliver([{"seq": 1, "type": "reset_press", "app": "", "ts": 4}])   # the unit rebooted
     await hass.async_block_till_done()
     assert [(e["type"], e["seq"]) for e in seen] == [("reset_press", 1)]
+
+
+# ---- pure: bodies ---------------------------------------------------------------------
+
+
+def test_message_limits_follow_the_firmware() -> None:
+    assert message_command("x" * 95)["text"] == "x" * 95
+    with pytest.raises(ValueError):
+        message_command("x" * 96)                       # the panel cuts at 95 bytes, HA used to allow 160
+    assert message_command("hi", 1)["duration_s"] == 1 and message_command("hi", 900)["duration_s"] == 600
+
+
+def test_push_body_new_fields() -> None:
+    body = push_body("p", 5, "kW", "Power", "bolt", 900, trend="up", delta="+0.9%",
+                     level=40, series=[1, "2", "x", 3.5, True], color="#ff8800")
+    assert body == {"slot": "p", "value": "5", "ttl_s": 900, "unit": "kW", "label": "Power",
+                    "icon": "bolt", "trend": "up", "delta": "+0.9%", "level": 40,
+                    "series": [1, 2, 3.5], "color": "#ff8800"}
+    assert "trend" not in push_body("p", 5, trend="sideways")
+    assert push_body("p", 5, ttl=700000)["ttl_s"] == 604800
+    assert push_body("p", 50, unit="%", level=7)["level"] == 7   # an explicit level beats the % rule
+    assert series_points(list(range(40))) == list(range(8, 40))   # the newest 32
+    assert series_points("nope") == [] and series_points([float("nan"), float("inf")]) == []
+
+
+def test_push_batch_body() -> None:
+    body = push_batch_body([{"slot": "a1", "value": 5}, {"slot": "a2", "value": 9.0, "unit": "kW"}])
+    assert [i["slot"] for i in body["items"]] == ["a1", "a2"] and body["items"][1]["value"] == "9"
+    for bad in ([], "x", [{"slot": "a"}], [{"slot": "a", "value": 1, "nope": 2}],
+                [{"slot": "Bad", "value": 1}], [{"slot": f"s{i}", "value": i} for i in range(9)]):
+        with pytest.raises(ValueError):
+            push_batch_body(bad)
+
+
+def test_card_body() -> None:
+    body = card_body("hero", {"main": "slot:tank1", "label": "Tank", "n": 5},
+                     pages=[{"bind": {"main": "slot:a"}, "dwell_s": 4}], dwell_s=10, icon="water",
+                     enabled=False, schedule={"from": "08:00", "to": "22:30"},
+                     rules={"only_if_present": True, "alert_above": 80, "priority": "urgent"})
+    assert body["bind"] == {"main": "slot:tank1", "label": "Tank", "n": "5"}
+    assert body["pages"] == [{"bind": {"main": "slot:a"}, "dwell_s": 4}]
+    assert body["schedule"] == {"from": "08:00", "to": "22:30"} and body["enabled"] is False
+    assert body["rules"] == {"only_if_present": True, "alert_above": 80.0, "priority": "urgent"}
+    assert card_body("clock") == {"template": "clock"}
+    bad_cases = [
+        {"template": "nope"}, {"template": "hero", "bind": {}}, {"template": "hero", "bind": {"main": "slot:Bad"}},
+        {"template": "hero", "bind": {"main": "x" * 48}}, {"template": "hero", "dwell_s": 1},
+        {"template": "hero", "bind": {f"k{i}": "v" for i in range(9)}},
+        {"template": "hero", "pages": [{"bind": {"a": "b"}}] * 5},
+        {"template": "hero", "schedule": {"from": "8:00", "to": "22:00"}},
+        {"template": "hero", "rules": {"bogus": 1}}, {"template": "hero", "rules": {"priority": "loud"}},
+    ]
+    for kwargs in bad_cases:
+        with pytest.raises(ValueError):
+            card_body(**kwargs)
+
+
+def test_command_and_counter_bodies() -> None:
+    assert command_body("show_app", {"app": "tank", "seconds": 20}) == {"app": "tank", "seconds": 20}
+    assert command_body("next_app") == {}
+    for cmd, params in (("reboot", None), ("next_app", {"app": "x"}), ("pin", "x")):
+        with pytest.raises(ValueError):
+            command_body(cmd, params)
+    assert counter_command("inc", "visitors") == ("counter_inc", {"app": "visitors"})
+    assert counter_command("set", "visitors", 12.0) == ("counter_set", {"app": "visitors", "value": 12})
+    for args in (("bogus", "v"), ("set", "v", None), ("set", "v", 1.5), ("set", "v", 10**7), ("inc", "Bad App")):
+        with pytest.raises(ValueError):
+            counter_command(*args)
+
+
+# ---- HA: services -----------------------------------------------------------------------
+
+
+def _eid(hass, domain, key):
+    return er.async_get(hass).async_get_entity_id(
+        domain, "smartghar", f"smartghar_{HUB_ID}_display_1_{key}"
+    )
+
+
+async def test_display_push_batch_and_extended_single(hass, setup_auvra, aioclient_mock) -> None:
+    await setup_auvra(DISPLAY_INFO, display_devices_v3())
+    eid = _eid(hass, "text", "message")
+    await hass.services.async_call("smartghar", "display_push", {
+        ATTR_ENTITY_ID: eid,
+        "items": [{"slot": "a1", "value": 5, "trend": "down"}, {"slot": "a2", "value": 9, "unit": "kW"}],
+    }, blocking=True)
+    await hass.services.async_call("smartghar", "display_push", {
+        ATTR_ENTITY_ID: eid, "slot": "p", "value": 5, "series": [1, 2, 3], "level": 30, "ttl": 3600,
+    }, blocking=True)
+    sent = calls(aioclient_mock, "POST", "/api/v1/push")
+    assert sent[0] == {"items": [
+        {"slot": "a1", "value": "5", "ttl_s": 600, "trend": "down"},
+        {"slot": "a2", "value": "9", "ttl_s": 600, "unit": "kW"}]}
+    assert sent[1] == {"slot": "p", "value": "5", "ttl_s": 3600, "level": 30, "series": [1, 2, 3]}
+    for bad in ({"slot": "a"}, {"value": 1}, {"slot": "a", "value": 1, "items": []}):
+        with pytest.raises(Exception):  # noqa: B017, PT011  (voluptuous Invalid is not a HomeAssistantError)
+            await hass.services.async_call("smartghar", "display_push", {ATTR_ENTITY_ID: eid, **bad}, blocking=True)
+    with pytest.raises(HomeAssistantError):
+        await hass.services.async_call("smartghar", "display_push", {
+            ATTR_ENTITY_ID: eid, "items": [{"slot": "a", "value": 1, "nope": 1}]}, blocking=True)
+
+
+async def test_display_card_reads_rev_and_retries_once_on_stale(hass, setup_auvra, aioclient_mock) -> None:
+    await setup_auvra(DISPLAY_INFO, display_devices_v3())
+    eid = _eid(hass, "text", "message")
+    # HAND-MADE reply shapes from the firmware's route code (never run on a device)
+    aioclient_mock.get(f"{BASE}/api/v1/apps", json={"rev": 41, "apps": []})
+    aioclient_mock.put(f"{BASE}/api/v1/cards/tank", json={"ok": True, "id": "tank", "rev": 42, "created": True})
+    await hass.services.async_call("smartghar", "display_card", {
+        ATTR_ENTITY_ID: eid, "id": "tank", "template": "gauge", "bind": {"main": "slot:tank1"}, "dwell": 6,
+    }, blocking=True)
+    assert calls(aioclient_mock, "PUT", "/api/v1/cards/tank") == [
+        {"template": "gauge", "bind": {"main": "slot:tank1"}, "dwell_s": 6, "rev": 41}]
+    # a stale rev: one retry with the re-read rev
+    aioclient_mock.clear_requests()
+    aioclient_mock.get(f"{BASE}/api/v1/apps", json={"rev": 50, "apps": []})
+    aioclient_mock.put(f"{BASE}/api/v1/cards/tank", status=409, json={"error": "stale_rev", "rev": 51})
+    with pytest.raises(HomeAssistantError):
+        await hass.services.async_call("smartghar", "display_card", {
+            ATTR_ENTITY_ID: eid, "id": "tank", "template": "gauge"}, blocking=True)
+    assert len(calls(aioclient_mock, "PUT", "/api/v1/cards/tank")) == 2     # tried twice, then gave up
+    with pytest.raises(HomeAssistantError):
+        await hass.services.async_call("smartghar", "display_card", {
+            ATTR_ENTITY_ID: eid, "id": "Bad Id", "template": "gauge"}, blocking=True)
+    with pytest.raises(HomeAssistantError):
+        await hass.services.async_call("smartghar", "display_card", {
+            ATTR_ENTITY_ID: eid, "id": "ok", "template": "nope"}, blocking=True)
+
+
+async def test_display_counter_and_command(hass, setup_auvra, aioclient_mock) -> None:
+    await setup_auvra(DISPLAY_INFO, display_devices_v3())
+    eid = _eid(hass, "text", "message")
+    await hass.services.async_call("smartghar", "display_counter",
+        {ATTR_ENTITY_ID: eid, "action": "inc", "app": "visitors"}, blocking=True)
+    await hass.services.async_call("smartghar", "display_counter",
+        {ATTR_ENTITY_ID: eid, "action": "set", "app": "visitors", "value": 12}, blocking=True)
+    await hass.services.async_call("smartghar", "display_command",
+        {ATTR_ENTITY_ID: eid, "command": "show_app", "params": {"app": "tank", "seconds": 20}}, blocking=True)
+    await hass.services.async_call("smartghar", "display_command",
+        {ATTR_ENTITY_ID: eid, "command": "unpin"}, blocking=True)
+    assert calls(aioclient_mock, "POST", "/api/v1/devices/1/command") == [
+        {"cmd": "counter_inc", "app": "visitors"},
+        {"cmd": "counter_set", "app": "visitors", "value": 12},
+        {"cmd": "show_app", "app": "tank", "seconds": 20},
+        {"cmd": "unpin"},
+    ]
+    for data in ({"action": "set", "app": "visitors"},):
+        with pytest.raises(HomeAssistantError):
+            await hass.services.async_call("smartghar", "display_counter", {ATTR_ENTITY_ID: eid, **data}, blocking=True)
+    with pytest.raises(HomeAssistantError):
+        await hass.services.async_call("smartghar", "display_command",
+            {ATTR_ENTITY_ID: eid, "command": "format_disk"}, blocking=True)
