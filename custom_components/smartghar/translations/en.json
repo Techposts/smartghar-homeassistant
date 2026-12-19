@@ -507,5 +507,191 @@
     "confirm_too_many": "{name} has had too many requests that need a press. Try again in a few minutes.",
     "confirm_in_progress": "{name} is already waiting for a press from an earlier request. Finish or let that one expire first.",
     "confirm_failed": "{name} did not accept the confirmation. Nothing changed. Start the request again."
+  },
+  "services": {
+    "display_message": {
+      "name": "Show a message on the display",
+      "description": "Scroll a message on a PixelDisplay. Pick any entity of the display. For plain text the display's Message text entity is enough; this service adds duration, icon, colour, repeats and priority. An urgent message interrupts any app and wakes the panel.",
+      "fields": {
+        "entity_id": {
+          "name": "Display entity",
+          "description": "Any entity of the display."
+        },
+        "text": {
+          "name": "Text",
+          "description": "Up to 95 bytes of UTF-8 (the panel's limit)."
+        },
+        "duration": {
+          "name": "Duration",
+          "description": "Seconds on the panel, 1 to 600 (default 15)."
+        },
+        "icon": {
+          "name": "Icon",
+          "description": "Built-in icon id on the display."
+        },
+        "color": {
+          "name": "Colour",
+          "description": "#rrggbb or a theme role."
+        },
+        "repeat": {
+          "name": "Repeats",
+          "description": "Scroll passes, 1 to 10."
+        },
+        "priority": {
+          "name": "Priority",
+          "description": "Urgent interrupts any app and wakes the panel."
+        }
+      }
+    },
+    "display_clear": {
+      "name": "Clear the display message",
+      "description": "Clear the message and any held app; the display goes back to its rotation.",
+      "fields": {
+        "entity_id": {
+          "name": "Display entity",
+          "description": "Any entity of the display."
+        }
+      }
+    },
+    "display_push": {
+      "name": "Push a value to a display slot",
+      "description": "Put a value into one of the display's data slots (a card bound to `slot:<id>` shows it). Without a refresh inside the TTL the display shows the value with a stale dot. Give `slot` and `value` for one slot, or `items` (up to 8, all or nothing) for several in one call. For steady feeds use the display's options (data feeds) instead of an automation.",
+      "fields": {
+        "entity_id": {
+          "name": "Display entity",
+          "description": "Any entity of the display."
+        },
+        "slot": {
+          "name": "Slot",
+          "description": "Slot id, 1 to 16 characters of a-z, 0-9 and _."
+        },
+        "value": {
+          "name": "Value"
+        },
+        "unit": {
+          "name": "Unit",
+          "description": "Up to 6 characters."
+        },
+        "label": {
+          "name": "Label",
+          "description": "Up to 16 characters."
+        },
+        "icon": {
+          "name": "Icon"
+        },
+        "ttl": {
+          "name": "Time to live",
+          "description": "Seconds before the value counts as stale (1 to 604800, default 600)."
+        },
+        "trend": {
+          "name": "Trend"
+        },
+        "delta": {
+          "name": "Change text",
+          "description": "Up to 10 characters, for example \"+0.9%\"."
+        },
+        "level": {
+          "name": "Level",
+          "description": "0 to 100, drawn as a bar or gauge by the card."
+        },
+        "series": {
+          "name": "Series",
+          "description": "A list of up to 32 numbers for a sparkline (the newest 32 are kept)."
+        },
+        "color": {
+          "name": "Colour",
+          "description": "#rrggbb or a theme role."
+        },
+        "items": {
+          "name": "Items",
+          "description": "A batch instead of slot and value: up to 8 maps, each with slot, value and any of unit, label, icon, ttl, trend, delta, level, series, color."
+        }
+      }
+    },
+    "display_card": {
+      "name": "Create or change a card on the display",
+      "description": "Make (or replace) an app of type card: a template filled from slots or fixed text. Bind a field to a slot with \"slot:<id>\" and fill that slot with display_push. The card shows in the rotation with the other apps (the display holds at most 8 cards).",
+      "fields": {
+        "entity_id": {
+          "name": "Display entity",
+          "description": "Any entity of the display."
+        },
+        "id": {
+          "name": "Card id",
+          "description": "1 to 15 characters of a-z, 0-9 and _. Same id again replaces the card."
+        },
+        "template": {
+          "name": "Template"
+        },
+        "bind": {
+          "name": "Fields",
+          "description": "Field to slot or text, for example {\"main\": \"slot:tank1\", \"label\": \"Tank\"}. The fields each template takes are in the display's own page and GET /schema."
+        },
+        "pages": {
+          "name": "Pages",
+          "description": "Up to 4 pages, each {\"bind\": {...}, \"dwell_s\": 6}, shown one after another."
+        },
+        "dwell": {
+          "name": "Seconds on the panel",
+          "description": "2 to 300 (default 8)."
+        },
+        "icon": {
+          "name": "Icon"
+        },
+        "color": {
+          "name": "Colour",
+          "description": "#rrggbb or a theme role."
+        },
+        "enabled": {
+          "name": "Show in the rotation"
+        },
+        "schedule": {
+          "name": "Hours",
+          "description": "Only show between two times, {\"from\": \"08:00\", \"to\": \"22:00\"}."
+        },
+        "rules": {
+          "name": "Rules",
+          "description": "{\"only_if_present\": true, \"alert_above\": 80, \"alert_below\": 20, \"priority\": \"urgent\"}."
+        }
+      }
+    },
+    "display_counter": {
+      "name": "Change a counter on the display",
+      "description": "Add, take away, set or reset a counter app. A pushed value does not set a counter: use this service.",
+      "fields": {
+        "entity_id": {
+          "name": "Display entity",
+          "description": "Any entity of the display."
+        },
+        "action": {
+          "name": "Action"
+        },
+        "app": {
+          "name": "Counter app id",
+          "description": "The id of the counter app on the display."
+        },
+        "value": {
+          "name": "Value",
+          "description": "For set: a whole number from -999999 to 999999."
+        }
+      }
+    },
+    "display_command": {
+      "name": "Send any command to the display",
+      "description": "The generic command: next_app, prev_app, pin, unpin, show_app, message, clear, screen_on, screen_off, play_animation, timer_start/stop/reset, stopwatch_start/stop/reset/lap, counter_inc/dec/set/reset, score_inc, score_reset, alarm_snooze, alarm_stop, sign_set. The display checks the arguments and says what is wrong.",
+      "fields": {
+        "entity_id": {
+          "name": "Display entity",
+          "description": "Any entity of the display."
+        },
+        "command": {
+          "name": "Command"
+        },
+        "params": {
+          "name": "Arguments",
+          "description": "A map of the command's arguments, for example {\"app\": \"tank\", \"seconds\": 20}."
+        }
+      }
+    }
   }
 }
