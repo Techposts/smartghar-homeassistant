@@ -1,0 +1,86 @@
+blueprint:
+  name: SmartGhar PixelDisplay - Doorbell message
+  description: >
+    When the doorbell rings, show an urgent message on the PixelDisplay. An
+    urgent message interrupts the running app and wakes the panel.
+
+    The doorbell can be a binary sensor (rings = on) or an event entity. The
+    text shows on the panel in plain Latin letters only: anything else (for
+    example Hindi) is dropped, and the text is cut at 95 characters, the
+    display's limit.
+  domain: automation
+  source_url: https://github.com/Techposts/smartghar-homeassistant/blob/main/blueprints/automation/smartghar/display-doorbell.yaml
+  homeassistant:
+    min_version: 2024.10.0
+  input:
+    display:
+      name: Display
+      description: Any entity of your PixelDisplay, for example its Message box.
+      selector:
+        entity:
+          filter:
+            - integration: smartghar
+              domain: text
+    doorbell:
+      name: Doorbell
+      description: Binary sensor or event entity that fires when someone rings.
+      selector:
+        entity:
+          filter:
+            - domain: binary_sensor
+            - domain: event
+    message:
+      name: Message
+      description: Latin letters and digits only, up to 95 characters.
+      default: Someone is at the door
+      selector:
+        text:
+    seconds:
+      name: Seconds on the panel
+      default: 20
+      selector:
+        number:
+          min: 1
+          max: 600
+          unit_of_measurement: s
+    repeat:
+      name: Times the text scrolls
+      default: 2
+      selector:
+        number:
+          min: 1
+          max: 10
+
+mode: single
+max_exceeded: silent
+
+variables:
+  text_in: !input message
+  text: "{{ ((text_in | string) | regex_replace('[^ -~]', '') | trim)[:95] }}"
+
+triggers:
+  - trigger: state
+    entity_id: !input doorbell
+
+conditions:
+  - condition: template
+    value_template: >
+      {{ trigger.to_state is not none
+         and trigger.from_state is not none
+         and trigger.to_state.state not in ['unavailable', 'unknown']
+         and trigger.from_state.state != 'unavailable'
+         and trigger.from_state.state != trigger.to_state.state
+         and (trigger.to_state.state == 'on'
+              or trigger.entity_id.startswith('event.')) }}
+  - condition: template
+    value_template: "{{ (text | string) | length > 0 }}"
+
+actions:
+  - action: smartghar.display_message
+    data:
+      entity_id: !input display
+      text: "{{ text }}"
+      icon: bell
+      priority: urgent
+      duration: !input seconds
+      repeat: !input repeat

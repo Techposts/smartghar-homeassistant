@@ -1,0 +1,103 @@
+blueprint:
+  name: SmartGhar PixelDisplay - Washer or dryer done
+  description: >
+    Shows "Washer is done" on the PixelDisplay when a machine finishes. The
+    machine counts as running when its power goes above the start level, and
+    as done when the power stays below the idle level for the chosen minutes
+    (so the pauses inside a wash do not count).
+
+    Needs a power sensor, for example a smart plug that reports watts. The
+    name is shown in plain Latin letters only, up to 16 characters.
+  domain: automation
+  source_url: https://github.com/Techposts/smartghar-homeassistant/blob/main/blueprints/automation/smartghar/display-washer-done.yaml
+  homeassistant:
+    min_version: 2024.10.0
+  input:
+    display:
+      name: Display
+      description: Any entity of your PixelDisplay, for example its Message box.
+      selector:
+        entity:
+          filter:
+            - integration: smartghar
+              domain: text
+    power:
+      name: Power sensor
+      description: Reports the machine's power in watts.
+      selector:
+        entity:
+          filter:
+            - domain: sensor
+              device_class: power
+    machine:
+      name: Machine name
+      description: Latin letters only, up to 16 characters.
+      default: Washer
+      selector:
+        text:
+    start_watts:
+      name: Running above (W)
+      default: 10
+      selector:
+        number:
+          min: 1
+          max: 5000
+          unit_of_measurement: W
+    idle_watts:
+      name: Idle below (W)
+      default: 3
+      selector:
+        number:
+          min: 0
+          max: 5000
+          unit_of_measurement: W
+    idle_minutes:
+      name: Idle for (minutes)
+      description: How long the power must stay low before it counts as done.
+      default: 3
+      selector:
+        number:
+          min: 1
+          max: 60
+          unit_of_measurement: min
+    seconds:
+      name: Seconds on the panel
+      default: 30
+      selector:
+        number:
+          min: 1
+          max: 600
+          unit_of_measurement: s
+
+mode: single
+max_exceeded: silent
+
+variables:
+  name_in: !input machine
+  name: "{{ ((name_in | string) | regex_replace('[^ -~]', '') | trim)[:16] or 'Machine' }}"
+
+triggers:
+  - trigger: numeric_state
+    entity_id: !input power
+    above: !input start_watts
+    for:
+      minutes: 1
+
+actions:
+  - wait_for_trigger:
+      - trigger: numeric_state
+        entity_id: !input power
+        below: !input idle_watts
+        for:
+          minutes: !input idle_minutes
+    timeout:
+      hours: 6
+    continue_on_timeout: false
+  - action: smartghar.display_message
+    data:
+      entity_id: !input display
+      text: "{{ name }} is done"
+      icon: washer
+      priority: normal
+      duration: !input seconds
+      repeat: 2

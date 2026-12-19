@@ -342,7 +342,7 @@ display_card:
         object:
     pages:
       name: Pages
-      description: Up to 4 pages, each {"bind": {...}, "dwell_s": 6}, shown one after another.
+      description: 'Up to 4 pages, each {"bind": {...}, "dwell_s": 6}, shown one after another.'
       required: false
       selector:
         object:
@@ -373,7 +373,7 @@ display_card:
         boolean:
     schedule:
       name: Hours
-      description: Only show between two times, {"from": "08:00", "to": "22:00"}.
+      description: 'Only show between two times, {"from": "08:00", "to": "22:00"}.'
       required: false
       selector:
         object:
@@ -412,7 +412,7 @@ display_counter:
         text:
     value:
       name: Value
-      description: For set: a whole number from -999999 to 999999.
+      description: 'For set: a whole number from -999999 to 999999.'
       required: false
       selector:
         number:
@@ -444,7 +444,7 @@ display_command:
         text:
     params:
       name: Arguments
-      description: A map of the command's arguments, for example {"app": "tank", "seconds": 20}.
+      description: 'A map of the command''s arguments, for example {"app": "tank", "seconds": 20}.'
       required: false
       selector:
         object:

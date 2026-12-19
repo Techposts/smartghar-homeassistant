@@ -213,7 +213,7 @@ def message_command(
 ) -> dict[str, Any]:
     """Body for POST /devices/1/command {"cmd":"message", ...} (spec 2.3).
 
-    Raises ValueError on text that is empty or over 160 UTF-8 bytes."""
+    Raises ValueError on text that is empty or over 95 UTF-8 bytes."""
     text = (text or "").strip()
     if not text:
         raise ValueError("message text is empty")
