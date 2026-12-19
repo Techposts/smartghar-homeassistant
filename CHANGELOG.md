@@ -19,6 +19,22 @@ All notable changes to the SmartGhar Home Assistant integration. Versions follow
   `Touch behaviour` select (both off by default); feed lines take `template=`, `trend=`, `delta=`, `series=`, `level=`,
   `ttl=`, `attr=`, `color=`. Message limit is now 95 bytes (the panel's), duration 1 to 600 s.
 
+- **PixelDisplay (lap F2, unverified)**:
+  - Options: pick one of the display's apps and edit its settings. The form is built from the display's `GET /schema`
+    (number range, choices, text length, on/off, lists and objects as text), checked here and then sent with the app list
+    revision (`PUT /apps/<id>`, one retry on a stale revision). A new firmware setting needs no change here.
+  - Eight blueprints, `display-doorbell`, `display-washer-done`, `display-tank-low`, `display-door-open`,
+    `display-energy-live`, `display-calendar-next`, `display-now-playing`, `display-show-entity`, with a README. Text is
+    cut to Latin letters and the panel's limits before it is sent.
+  - Hindi (`hi`) names for the new entities, the six display services and the new options: an unreviewed draft
+    (`translations/HI_DRAFT.md`). The display services now have their names and field texts in `strings.json`.
+
+### Fixed
+
+- `services.yaml` could not be read by Home Assistant's YAML loader (four descriptions with an unquoted colon, from lap
+  F1), so no service description would have loaded. Quoted, and a test now loads the file with Home Assistant's own loader.
+- `display_logic.message_command` docstring said 160 bytes; the limit is 95.
+
 ## v0.14.0 — Pump history and time rules
 
 ### Added

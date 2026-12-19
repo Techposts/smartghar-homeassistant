@@ -1,4 +1,4 @@
-# PixelDisplay support (branch feat/pixeldisplay; lap F1 additions at the end)
+# PixelDisplay support (branch feat/pixeldisplay; lap F1 and F2 additions at the end)
 
 Everything here is written to `DISPLAY_API_SPEC.md` draft 2 (PixelDisplay repo, `hardware/modular/`). **No display
 firmware exists yet, so all of it is unverified on hardware.** The tests mock the HTTP layer with payloads built from the
@@ -16,7 +16,7 @@ spec, not captured from a unit.
 - `display_feed.py`: pushes mapped HA entities into data slots (on change, at most 1 per slot per 5 s, refresh every
   ttl/2 = 300 s, full re-push when the display comes back) and registers the three services.
 - `api.py`: `push`, `get_apps`, `put_apps`, `get_themes`, `put_theme`, `put_asset`.
-- Options flow (display only): one multi-line field, `slot = entity_id | label | unit | icon` per line, stored as a list in
+- Options flow (display only; lap F2 adds the app-settings step below): one multi-line field, `slot = entity_id | label | unit | icon` per line, stored as a list in
   `entry.options["display_feeds"]`.
 - Services: `smartghar.display_message`, `display_clear`, `display_push` (target: any entity of the display).
 - English strings and Hindi names for the entities; Hindi for the new options text.
@@ -108,17 +108,64 @@ Done in this lap, or "N/A" with the reason. Device = the panel and pads, web = t
 
 1. Automatic behaviour has a manual override: the feeds only push; the display keeps working from its own slots. A card the feed made can be edited or removed on the page (the feed never recreates a card whose id exists).
 2. Stuck states: a display reboot loses slots (HA re-pushes when it comes back) and restarts the events `seq` at 1 (HA treats a lower newest seq as a restart and fires the ring as new).
-3. Languages: entity names are in English; the new names have no Hindi yet (falls back to English), and `hi` is lap F2 together with the options flow.
+3. Languages: English plus a Hindi DRAFT (lap F2, `translations/HI_DRAFT.md`) for the new entities, the six display services and the options.
 4. First-time user: the new entities are plain words; the two noisy ones are off by default.
 5. Real-world path: none tested on a device.
 6. Docs: this file, `services.yaml`, CHANGELOG.
 
-### Not done in F1 (handed to F2 or later)
+### Not done in F1: status after lap F2
 
-- Options flow generated from `GET /schema`; the eight blueprints and README; Hindi translations of the new names.
-- Per-provider fault detail (`GET /providers`: last_error, calls_today): only the four aggregate fault codes are entities.
+- DONE in F2: options flow from `GET /schema`; the eight blueprints and README; Hindi names (draft).
+- NOT DONE: per-provider fault detail (`GET /providers`: last_error, calls_today). Only the four aggregate fault codes are
+  entities. It needs one extra coordinator poll that is skipped when the device lacks the route, plus dynamic entities per
+  provider; not started in F2 (lap budget), nothing half-wired.
 - A reboot followed by more events than the old `seq` before HA's next look loses some events (the ring cannot tell).
 - `display_command` does not validate argument VALUES (the display answers 400); `display_card` checks template, bind, pages, schedule, rules shape only.
 - `work_break` and `habit_done` arrive only as bus events (no entity).
 - Counter set by a pushed slot: the firmware does not do it; use `display_counter set`.
 - The device has no `display_card` retry for a full card pool (8): the error text of the display is shown.
+
+## Lap F2 (19 Dec 2026): options from the schema, blueprints, Hindi
+
+### New in HA
+
+| What | Where |
+|---|---|
+| Options, display only: field "Also change the settings of one app" (apps that have settings). It opens a page whose fields are generated from `GET /schema` for that app's type; saved with `PUT /apps/<id>` `{rev, params}` (re-reads `rev`, one retry on 409 `stale_rev`). The field is absent when the device has no `/schema` or `/apps` | `config_flow.py`, `display_schema.py`, `api.get_schema`, `api.put_app` |
+| Field kinds: int (range as the number box limits), bool, enum (plus an empty "-" for unset), str (limit in BYTES), color (`#rrggbb` or a role), list (comma text or JSON), map/object (JSON text); an unknown kind is JSON text, parsed only; keys the schema does not list are never sent | `display_schema.py` |
+| Eight blueprints and a README | `blueprints/automation/smartghar/display-*.yaml`, `README.md` there |
+| Hindi draft; services also in `strings.json` | `translations/hi.json`, `HI_DRAFT.md` |
+| `services.yaml` made loadable (an F1 bug) | `services.yaml` |
+
+### Surface table additions (rule `feature-surfaces.md`)
+
+| Feature | Device | Web page | HA | API |
+|---|---|---|---|---|
+| App settings | pads do not edit them | the display's Apps page (lap E) | options step "App settings" (new) | `PUT /apps/<id>` |
+| Blueprints | the panel shows the result | n/a | 8 blueprints, one-click import | `display_message`, `display_push`, `display_card` |
+| Hindi | n/a (the display page has its own Hindi draft) | n/a | `hi` draft (names, services, options) | n/a |
+
+Gaps, said plainly: the app-settings step covers only parameters the schema lists; it does not reorder, add or remove
+apps (the web page does); the blueprints are not selectable from the display page.
+
+### What the tests prove, and what they do not
+
+Proved by tests with the real Home Assistant test harness and a mocked display (`pytest`, 308 tests):
+
+- the options form is built from a fixture that is the REAL served schema (`tests/fixture_schema_served.json`, written by
+  the firmware's own `gen_schema.build()`, 29 types), every default in it passes our validator, out-of-range, wrong type,
+  unknown type and unknown kind are handled, a new parameter appears without code change, a stale `rev` is retried once;
+- each blueprint passes Home Assistant's own blueprint schema, calls only services and fields that exist in
+  `services.yaml`, has no entity id or secret in it, and is run end to end: the bodies the display would receive are
+  asserted, with hostile text (Hindi, 200 characters) coming out Latin and inside the firmware limits (95 / 24 / 16 bytes);
+- every Hindi key exists in English, placeholders and code spans survive, every display translation key used by the code
+  has an English and a Hindi name, and the English service texts equal `services.yaml`.
+
+NOT proved (no real Home Assistant, no display): that the form renders in the real frontend; that
+`PUT /apps/<id>` with `params` is accepted by the firmware route (the shapes are from the spec and `pd_api.c`, the
+partial-update merge behaviour of `put_app_one` is read, not run); that a blueprint imports in the UI; the start-up
+trigger (`homeassistant` start) fires in a real boot (tests use "Run actions", where the trigger is empty); the Hindi
+wording; hassfest and HACS validation (not run, CI is spent and they are not in the offline test venv).
+
+Firmware notes found while writing the blueprints (not changed): `recipes/recipes.json` uses the icon `music`, which is
+not in the schema's icon list (`note` is); the now-playing slot holds 24 characters, so a long title is cut.
