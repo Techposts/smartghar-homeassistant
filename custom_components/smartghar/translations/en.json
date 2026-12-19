@@ -26,17 +26,32 @@
         "data": {
           "serial_port": "Serial port or URL"
         }
+      },
+      "pair": {
+        "title": "Pair with the display",
+        "description": "The display shows a 6-digit code on its own panel for 2 minutes. If no code is showing, open the display's web page, go to Connections and press Pair another phone. Type the 6 digits here.",
+        "data": {
+          "code": "Code on the display"
+        }
       }
     },
     "error": {
       "cannot_connect": "Failed to reach the hub. Check that it's on the same network as Home Assistant and that you can ping it.",
       "invalid_token": "The local token was rejected. Re-copy it from the hub's web UI.",
       "already_configured": "This hub is already configured.",
-      "proto_mismatch": "The coordinator speaks a newer protocol — update this integration"
+      "proto_mismatch": "The coordinator speaks a newer protocol — update this integration",
+      "wrong_code": "That code is not right.",
+      "pair_locked": "Too many wrong codes. Wait a minute, then try again.",
+      "no_code": "No code is showing. Ask the display for one first.",
+      "code_expired": "That code ran out. Ask for a new one.",
+      "clients_full": "Eight devices are already paired. Remove one on the display's web page first.",
+      "pair_failed": "The display refused the pairing."
     },
     "abort": {
       "already_configured": "This hub is already configured.",
-      "missing_hub_id": "The discovered hub didn't include its ID — please update the hub firmware to 2.7.0 or newer."
+      "missing_hub_id": "The discovered hub didn't include its ID — please update the hub firmware to 2.7.0 or newer.",
+      "reauth_successful": "Paired again.",
+      "reauth_unsupported": "This hub cannot be paired again from here. Remove it and add it again."
     }
   },
   "entity": {

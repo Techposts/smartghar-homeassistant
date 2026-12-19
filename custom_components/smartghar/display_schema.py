@@ -210,6 +210,6 @@ def app_choices(apps: Any, known: dict[str, dict[str, Any]]) -> dict[str, str]:
         if not isinstance(a, dict) or not isinstance(a.get("id"), str):
             continue
         t = a.get("type")
-        if isinstance(t, str) and field_specs(known.get(t)):
+        if isinstance(t, str) and t != "card" and field_specs(known.get(t)):          # a card's body goes through /cards, not PUT /apps/<id> (the firmware refuses params for it)
             out[a["id"]] = f"{a['id']} ({t})"
     return out

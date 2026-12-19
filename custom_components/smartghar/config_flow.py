@@ -62,6 +62,15 @@ _LOGGER = logging.getLogger(__name__)
 CONF_EDIT_APP = "edit_app"  # options form only, never stored
 
 
+_PAIR_ERRORS = {"wrong_code": "wrong_code", "pair_locked": "pair_locked", "no_code": "no_code", "code_expired": "code_expired", "bad_code": "wrong_code", "clients_full": "clients_full"}
+
+
+def _needs_pairing(info: dict[str, Any]) -> bool:
+    """/api/v1/info of a PixelDisplay says auth.mode paired (the TankSync hub has no such key)."""
+    auth = info.get("auth")
+    return isinstance(auth, dict) and auth.get("mode") == "paired"
+
+
 class SmartGharConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
     """Handle a config flow for SmartGhar."""
 
@@ -73,6 +82,9 @@ class SmartGharConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         return SmartGharOptionsFlow()
 
     def __init__(self) -> None:
+        self._pair_host: str | None = None                  # lap G1: the display being paired, its /info, and the entry being re-authenticated
+        self._pair_info: dict[str, Any] | None = None
+        self._reauth_entry: config_entries.ConfigEntry | None = None
         self._discovered_host: str | None = None
         self._discovered_hub_id: str | None = None
         self._discovered_name: str | None = None
@@ -115,6 +127,9 @@ class SmartGharConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
             )
             if err:
                 errors["base"] = err
+            elif info and _needs_pairing(info) and not user_input.get(CONF_LOCAL_TOKEN):
+                self._pair_host, self._pair_info = user_input[CONF_HOST], info      # lap G1: a PixelDisplay that asks for pairing: trade the code on its panel for a token
+                return await self.async_step_pair()
             elif info:
                 await self.async_set_unique_id(info["hub_id"])
                 self._abort_if_unique_id_configured(updates={CONF_HOST: user_input[CONF_HOST]})
@@ -141,6 +156,50 @@ class SmartGharConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
             ),
             errors=errors,
         )
+
+    async def async_step_pair(
+        self, user_input: dict[str, Any] | None = None
+    ) -> FlowResult:
+        """Pair with a display that asks for it (lap G1). The 6 digits are on the display's own panel; this step trades them for a token and stores it like the other local token.
+        The first view asks the display to show a code (it only does so for the first pairing, or when a paired phone pressed "Pair another phone")."""
+        errors: dict[str, str] = {}
+        host = self._pair_host or ""
+        client = SmartGharHubClient(host, session=async_get_clientsession(self.hass))
+        if user_input is not None:
+            try:
+                token = await client.pair(str(user_input.get("code", "")).strip(), "Home Assistant")
+            except SmartGharCannotConnect:
+                errors["base"] = "cannot_connect"
+            except SmartGharApiError as err:
+                errors["base"] = _PAIR_ERRORS.get(err.error or "", "pair_failed")
+            else:
+                info = self._pair_info or {}
+                if self._reauth_entry is not None:
+                    return self.async_update_reload_and_abort(
+                        self._reauth_entry, data={**self._reauth_entry.data, CONF_LOCAL_TOKEN: token}, reason="reauth_successful"
+                    )
+                await self.async_set_unique_id(info.get("hub_id"))
+                self._abort_if_unique_id_configured(updates={CONF_HOST: host})
+                return self.async_create_entry(
+                    title=info.get("hub_name", "PixelDisplay"),
+                    data={CONF_HOST: host, CONF_HUB_ID: info.get("hub_id"), CONF_LOCAL_TOKEN: token},
+                )
+        else:
+            try:
+                await client.pair_start()
+            except SmartGharApiError:
+                pass          # a paired display only starts a pairing for a paired phone: its page has "Pair another phone"
+        return self.async_show_form(step_id="pair", data_schema=vol.Schema({vol.Required("code"): str}), errors=errors)
+
+    async def async_step_reauth(self, entry_data: dict[str, Any]) -> FlowResult:
+        """The display refused the stored token (revoked, or the display was reset): pair again."""
+        self._reauth_entry = self.hass.config_entries.async_get_entry(self.context["entry_id"])
+        self._pair_host = entry_data.get(CONF_HOST)
+        info, err = await self._probe_hub(self._pair_host or "", None)
+        if err or not info or not _needs_pairing(info):
+            return self.async_abort(reason="reauth_unsupported")
+        self._pair_info = info
+        return await self.async_step_pair()
 
     async def async_step_usb(
         self, user_input: dict[str, Any] | None = None
@@ -260,6 +319,9 @@ class SmartGharConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
             info, err = await self._probe_hub(self._discovered_host or "", None)
             if err:
                 errors["base"] = err
+            elif info and _needs_pairing(info):
+                self._pair_host, self._pair_info = self._discovered_host or "", info
+                return await self.async_step_pair()
             elif info:
                 return self.async_create_entry(
                     title=info["hub_name"],

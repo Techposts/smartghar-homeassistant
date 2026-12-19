@@ -187,6 +187,18 @@ class SmartGharHubClient:
             )
         return data
 
+    async def pair_start(self) -> None:
+        """POST /api/v1/auth/pair/start (PixelDisplay): the display shows a 6-digit code on its own panel. The reply never carries the code."""
+        await self._post("/api/v1/auth/pair/start", {})
+
+    async def pair(self, code: str, name: str) -> str:
+        """POST /api/v1/auth/pair: trade the panel code for the token (shown once by the display). The token is never logged or put in an error."""
+        data = await self._post("/api/v1/auth/pair", {"code": code, "name": name})
+        token = data.get("token") if isinstance(data, dict) else None
+        if not isinstance(token, str) or len(token) != 64:
+            raise SmartGharApiError("The display's pairing answer had no token")
+        return token
+
     async def get_devices(self) -> list[dict[str, Any]]:
         """List of attached devices (tanks, eventually power meters etc.)."""
         data = await self._get("/api/v1/devices")

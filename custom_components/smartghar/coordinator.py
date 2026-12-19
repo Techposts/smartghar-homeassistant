@@ -21,10 +21,11 @@ from typing import Any
 
 import aiohttp
 from homeassistant.core import CALLBACK_TYPE, HomeAssistant
+from homeassistant.exceptions import ConfigEntryAuthFailed
 from homeassistant.helpers.event import async_track_time_interval
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 
-from .api import SmartGharApiError, SmartGharCannotConnect, SmartGharHubClient
+from .api import SmartGharApiError, SmartGharCannotConnect, SmartGharHubClient, SmartGharInvalidAuth
 from .confirm import async_clear_bad_host, async_raise_bad_host
 from .const import (
     DOMAIN,
@@ -98,6 +99,8 @@ class SmartGharCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             )
         except SmartGharCannotConnect as err:
             raise UpdateFailed(f"Hub {self.hub_id} unreachable: {err}") from err
+        except SmartGharInvalidAuth as err:      # lap G1: the token was refused (revoked or never valid): Home Assistant starts its re-authentication
+            raise ConfigEntryAuthFailed(f"Hub {self.hub_id} refused the token") from err
         except SmartGharApiError as err:
             raise UpdateFailed(f"Hub {self.hub_id} API error: {err}") from err
         async_clear_bad_host(self.hass, self.hub_id)
