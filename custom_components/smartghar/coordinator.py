@@ -101,9 +101,11 @@ class SmartGharCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         self._water_restored: dict[int, tuple[int, float, set[int]]] = {}
 
     async def _device_pairs(self) -> bool:
-        """True for a device that pairs: last known info, else a tokenless probe."""
-        if self.info:
-            return needs_pairing(self.info)
+        """True for a device that pairs, by the same tokenless probe the reauth step uses.
+
+        Deciding from the same fresh answer means a reauth is started exactly when
+        async_step_reauth would go on to pair; any error counts as "does not pair".
+        """
         probe = SmartGharHubClient(
             self.client.host, session=self.client._session, port=self.client._base.port or DEFAULT_PORT
         )

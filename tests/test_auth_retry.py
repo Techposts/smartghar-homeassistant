@@ -77,7 +77,6 @@ async def test_401_on_a_paired_display_still_starts_reauth(hass, aioclient_mock)
     aioclient_mock.get(f"{BASE}/api/v1/info", json=info)
     client = SmartGharHubClient(HOST, session=async_get_clientsession(hass), token=TOKEN)
     coord = SmartGharCoordinator(hass, client, "pd-1234")
-    coord.data = {"info": info}
     with patch.object(client, "get_info", side_effect=SmartGharInvalidAuth("refused")), \
             pytest.raises(ConfigEntryAuthFailed):
         await coord._async_update_data()
@@ -96,3 +95,14 @@ async def test_adding_the_unit_again_with_a_new_token_updates_the_entry(hass, ai
     )
     assert r["reason"] == "already_configured"
     assert entry.data[CONF_LOCAL_TOKEN] == "ef" * 32
+
+
+async def test_401_uses_the_fresh_probe_not_the_cached_info(hass, aioclient_mock):
+    """The device stopped pairing (reset to open): no reauth, which would only abort and stop the entry."""
+    aioclient_mock.get(f"{BASE}/api/v1/info", json=V12_INFO)
+    client = SmartGharHubClient(HOST, session=async_get_clientsession(hass), token=TOKEN)
+    coord = SmartGharCoordinator(hass, client, "pd-1234")
+    coord.data = {"info": {"hub_id": "pd-1234", "auth": {"mode": "paired"}}}
+    with patch.object(client, "get_info", side_effect=SmartGharInvalidAuth("refused")), \
+            pytest.raises(UpdateFailed):
+        await coord._async_update_data()
