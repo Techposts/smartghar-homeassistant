@@ -120,15 +120,15 @@ If replies feel "all at once", the cause is outside this code:
 
 ## 4a. Fixed in 0.15 (22 Dec 2026)
 
-Each fix began with a test that failed on the unfixed code. Suite after the last fix: 387 passed, ruff clean.
+Each fix began with a test that failed on the unfixed code. Suite after the last fix: 389 passed, ruff clean.
 
 | Finding | Commit | Test(s) | Notes |
 |---|---|---|---|
 | V1 | 4f19b82 | `tests/test_voice_link.py::test_dropped_link_mid_utterance_runs_no_command`, `::test_stop_cancels_a_running_utterance` | `run()` cancels before any await, and also cancels the accept task (a run not yet started). `stop_satellite()` cancels synchronously too (unload, conflict). Not changed: `_pipeline_changed` (select change) still only queues None, same as core. |
 | V2 | 4f19b82 | `::test_dropped_link_while_responding_returns_to_idle`, `::test_disconnect_in_run_clears_responding` | Idle on the error path and on teardown, and on `TTS_END` with no client. Beyond core. |
 | V5 | 4f19b82 | `::test_unload_sends_pause_before_closing` (real socket) | `PauseSatellite` before disconnect in `run()`'s `finally`, as core does. |
-| C1 | f963ca4 | `tests/test_auth_retry.py` (5 tests); `test_display_pairing.py::test_a_401_on_the_poll_starts_reauthentication` kept, now with the display's info | One rule, `api.needs_pairing`, for the coordinator and the reauth step: cached info, else a tokenless probe. Non-pairing: `UpdateFailed`. Also: adding the unit again with a new token updates the entry (the recovery path). |
-| V4 | 39a5670 | `tests/test_voice.py::test_two_same_named_auvras_never_claim_each_others_stock_entry`, `::test_stock_entry_without_instance_matches_on_host_only` | Instance (exact `auvra-xxxx` before the first dot) or host decides; name never. Only an instance match is repointed. The existing single-unit follow test passes unchanged. |
+| C1 | f963ca4, bccd596 | `tests/test_auth_retry.py` (6 tests); `test_display_pairing.py::test_a_401_on_the_poll_starts_reauthentication` kept, now with the display's info | One rule, `api.needs_pairing` on the same tokenless probe, for the coordinator and the reauth step (no cached info, so the two can never disagree). Non-pairing: `UpdateFailed`. Also: adding the unit again with a new token updates the entry (the recovery path). |
+| V4 | 39a5670, b99b9d9 | `tests/test_voice.py::test_two_same_named_auvras_never_claim_each_others_stock_entry`, `::test_stock_entry_without_instance_matches_on_host_only`, `::test_another_units_stock_entry_at_our_address_is_not_claimed` | An entry with an instance (exact `auvra-xxxx` before the first dot) matches only that unit, even at this unit's address; an entry without one matches on host; the name never. Only an instance match is repointed. Residual: a stale foreign entry at this unit's IP can still hold the unit's single Wyoming slot; no repair is raised for it, but the Voice link sensor shows the link down. The existing single-unit follow test passes unchanged. |
 | V3 | 0297a9f | `tests/test_voice_link.py::test_satellite_unavailable_when_the_voice_link_stays_down`, `::test_brief_reconnect_does_not_flap`, `::test_voice_link_sensor_*`, `::test_voice_link_is_named_in_english_and_hindi` | 30 s grace from start-up or a drop, re-checked after every failed reconnect (10 s) and every coordinator update; no new timer. Voice off still reads unavailable (unchanged). Voice link sensor `smartghar_<hub>_voice_link`: the satellite's link while it runs, else the unit's `voice.ha_connected`. |
 
 ## 4. Recommended fixes for this release (in order)

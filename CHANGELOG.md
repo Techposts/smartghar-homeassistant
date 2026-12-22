@@ -95,9 +95,9 @@ for either): treat both as unverified. Everything is additive; no existing entit
 ### Fixed
 
 - **Auvra voice:** the stock Wyoming entry now follows the unit to a new IP address instead of staying on the old one.
-  Only an entry made for that very unit (its `auvra-xxxx` network name) follows it, or one at its address; the display
-  name alone never matches, so two speakers both called "Auvra" no longer pause each other or swap one entry's address
-  back and forth.
+  Only an entry made for that very unit (its `auvra-xxxx` network name) follows it; a hand-added entry with no network
+  name matches only at its address. The display name alone never matches, so two speakers both called "Auvra" no longer
+  pause each other or swap one entry's address back and forth.
 - **Auvra voice: a dropped link never runs a half-heard command.** If the speaker's voice connection drops while you are
   speaking (or the integration reloads), the run is cancelled instead of handling the cut-off words, the satellite goes
   back to idle instead of staying on "responding", and on unload the speaker is told to stop streaming first.
