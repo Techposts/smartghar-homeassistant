@@ -18,6 +18,8 @@ from homeassistant.helpers.device_registry import DeviceInfo
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
+from .bar_entity import SmartGharBarEntity, bar_ids_with
+from .bar_logic import CAP_LEVEL, level_of
 from .const import (
     DEVICE_KIND_SPEAKER,
     DEVICE_KIND_TANK,
@@ -45,7 +47,7 @@ async def async_setup_entry(
     coordinator: SmartGharCoordinator = hass.data[DOMAIN][entry.entry_id]
     entities: list[NumberEntity] = []
     # Hub-level: LED brightness slider (the display's brightness is its own entity).
-    if coordinator.info.get("product") != "pixeldisplay":
+    if coordinator.info.get("product") not in ("pixeldisplay", "playsync"):
         entities.append(SmartGharHubLedBrightness(coordinator))
     # Per-tank: capacity slider + diagnostic power-tuning numbers.
     for dev in coordinator.devices:
@@ -71,6 +73,8 @@ async def async_setup_entry(
     for cls in DISPLAY_NUMBERS:
         for device_id in display_ids_with(coordinator, cls._capability, config_key=cls._config_key):
             entities.append(cls(coordinator, device_id))
+    for device_id in bar_ids_with(coordinator, CAP_LEVEL):
+        entities.append(SmartGharBarLevel(coordinator, device_id))
     entities.extend(VoiceNumber(coordinator, s) for s in voice_settings_for(coordinator, "number"))
     async_add_entities(entities)
 
@@ -535,3 +539,28 @@ DISPLAY_NUMBERS: tuple[type[_DisplayNumber], ...] = (
     SmartGharDisplaySleepAfter,
     SmartGharDisplayTempOffset,
 )
+
+
+# ─── PlaySync number (capability-gated; unverified on hardware) ───────────────
+
+
+class SmartGharBarLevel(SmartGharBarEntity, NumberEntity):
+    """The gauge the bar shows in Level mode, 0-100 %: a tank, a battery, a print.
+    Writing it does not change the mode; pick Level on the Mode select to show it."""
+
+    _key = "level"
+    _capability = CAP_LEVEL
+    _attr_translation_key = "bar_level"
+    _attr_native_min_value = 0
+    _attr_native_max_value = 100
+    _attr_native_step = 1
+    _attr_native_unit_of_measurement = "%"
+    _attr_mode = NumberMode.SLIDER
+    _attr_icon = "mdi:gauge"
+
+    @property
+    def native_value(self) -> float | None:
+        return level_of(self._dev)
+
+    async def async_set_native_value(self, value: float) -> None:
+        await self._put({"level": int(round(value))})

@@ -63,6 +63,9 @@
       },
       "display_score": {
         "name": "स्कोर {app}"
+      },
+      "bar_players": {
+        "name": "खिलाड़ी"
       }
     },
     "switch": {
@@ -147,6 +150,24 @@
           "apps": "ऐप्स (बीच का पैड ऐप के पास)",
           "classic": "क्लासिक"
         }
+      },
+      "bar_mode": {
+        "name": "मोड",
+        "state": {
+          "light": "लाइट",
+          "level": "लेवल",
+          "status": "स्टेटस बार",
+          "game": "गेम",
+          "off": "बंद"
+        }
+      },
+      "bar_buzzer": {
+        "name": "बज़र",
+        "state": {
+          "off": "बंद",
+          "low": "धीमा",
+          "normal": "सामान्य"
+        }
       }
     },
     "number": {
@@ -164,6 +185,9 @@
       },
       "display_temp_offset": {
         "name": "तापमान सुधार"
+      },
+      "bar_level": {
+        "name": "लेवल"
       }
     },
     "button": {
@@ -208,6 +232,19 @@
       },
       "display_dial": {
         "name": "डायल"
+      },
+      "bar_game": {
+        "name": "गेम",
+        "state_attributes": {
+          "event_type": {
+            "state": {
+              "game_started": "गेम शुरू",
+              "game_over": "गेम ख़त्म",
+              "six": "छक्का",
+              "wicket": "विकेट"
+            }
+          }
+        }
       }
     }
   },
@@ -481,6 +518,72 @@
         "params": {
           "name": "आर्ग्यूमेंट",
           "description": "कमांड के आर्ग्यूमेंट का map, जैसे {\"app\": \"tank\", \"seconds\": 20}।"
+        }
+      }
+    },
+    "bar_alert": {
+      "name": "बार पर अलर्ट चलाएँ",
+      "description": "PlaySync बार पर अलर्ट चमकाएँ। यह जो दिख रहा है उसके ऊपर चलता है और फिर उसे वापस दे देता है। 'अर्जेंट' न हो तो यह राउंड ख़त्म होने का इंतज़ार करता है। यह सूचना है, सुरक्षा अलार्म नहीं।",
+      "fields": {
+        "entity_id": {
+          "name": "बार एंटिटी",
+          "description": "बार की कोई भी एंटिटी।"
+        },
+        "pattern": {
+          "name": "पैटर्न",
+          "description": "बार का कोई अलर्ट पैटर्न (डिफ़ॉल्ट pulse)।"
+        },
+        "color": {
+          "name": "रंग",
+          "description": "#rrggbb या [r, g, b]।"
+        },
+        "repeat": {
+          "name": "दोहराव",
+          "description": "कितनी बार, 1 से 20।"
+        },
+        "sound": {
+          "name": "आवाज़",
+          "description": "बज़र भी बजाएँ, अगर बज़र बंद नहीं है।"
+        },
+        "urgent": {
+          "name": "अर्जेंट",
+          "description": "राउंड ख़त्म होने का इंतज़ार किए बिना तुरंत चलाएँ।"
+        }
+      }
+    },
+    "bar_zone": {
+      "name": "बार का एक ज़ोन भरें",
+      "description": "बार के चार ज़ोन में से एक को 0 से 100 प्रतिशत तक जलाएँ, जैसे हर टंकी के लिए एक ज़ोन।",
+      "fields": {
+        "entity_id": {
+          "name": "बार एंटिटी",
+          "description": "बार की कोई भी एंटिटी।"
+        },
+        "zone": {
+          "name": "ज़ोन",
+          "description": "ज़ोन 1 से 4।"
+        },
+        "value": {
+          "name": "मान",
+          "description": "ज़ोन कितना जले, 0 से 100।"
+        },
+        "color": {
+          "name": "रंग",
+          "description": "#rrggbb या [r, g, b]। वैकल्पिक।"
+        }
+      }
+    },
+    "bar_timer": {
+      "name": "बार पर उलटी गिनती शुरू करें",
+      "description": "बार पर उलटी गिनती दिखाएँ। सेकंड 0 चल रहे टाइमर को रद्द करता है।",
+      "fields": {
+        "entity_id": {
+          "name": "बार एंटिटी",
+          "description": "बार की कोई भी एंटिटी।"
+        },
+        "seconds": {
+          "name": "सेकंड",
+          "description": "0 से 86400।"
         }
       }
     }

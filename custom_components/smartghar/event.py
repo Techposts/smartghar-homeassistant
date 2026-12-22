@@ -14,6 +14,8 @@ from homeassistant.helpers.device_registry import DeviceInfo
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
+from .bar_entity import SmartGharBarEntity, bar_ids_with
+from .bar_logic import CAP_GAME, GAME_EVENT_TYPES, bar_state, event_attributes, new_events
 from .const import DEVICE_KIND_TANK, DOMAIN, MODEL_TANK
 from .coordinator import SmartGharCoordinator
 from .device_info import subdevice_device_info
@@ -45,6 +47,8 @@ async def async_setup_entry(
         entities.append(SmartGharDisplayInputEvent(coordinator, device_id, "touch"))
     for device_id in display_ids_with(coordinator, CAP_DIAL):
         entities.append(SmartGharDisplayInputEvent(coordinator, device_id, "dial"))
+    for device_id in bar_ids_with(coordinator, CAP_GAME):
+        entities.append(SmartGharBarGameEvent(coordinator, device_id))
     async_add_entities(entities)
 
 
@@ -157,4 +161,31 @@ class SmartGharDisplayInputEvent(SmartGharDisplayEntity, EventEntity):
             parsed = input_event(last)
             if parsed is not None and parsed[0] == self._kind:
                 self._trigger_event(parsed[1], {"seq": seq, "src": last.get("src")})
+        super()._handle_coordinator_update()
+
+
+class SmartGharBarGameEvent(SmartGharBarEntity, EventEntity):
+    """Game events of a PlaySync bar: game_started, game_over (game, winner, score), six,
+    wicket. Fires once per new `seq` in the bar's event ring; the ring present when HA
+    starts is not replayed. Needs the WebSocket for sub-second delivery. Unverified on hardware."""
+
+    _key = "game"
+    _capability = CAP_GAME
+    _attr_translation_key = "bar_game"
+    _attr_event_types = list(GAME_EVENT_TYPES)
+    _attr_icon = "mdi:gamepad-variant"
+
+    def __init__(self, coordinator: SmartGharCoordinator, device_id: int) -> None:
+        super().__init__(coordinator, device_id)
+        self._last_seq: int | None = None
+
+    async def async_added_to_hass(self) -> None:
+        await super().async_added_to_hass()
+        _, self._last_seq = new_events(bar_state(self._dev).get("events"), None)
+
+    @callback
+    def _handle_coordinator_update(self) -> None:
+        fresh, self._last_seq = new_events(bar_state(self._dev).get("events"), self._last_seq)
+        for event in fresh:
+            self._trigger_event(event["type"], event_attributes(event))
         super()._handle_coordinator_update()

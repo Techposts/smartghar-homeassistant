@@ -448,3 +448,108 @@ display_command:
       required: false
       selector:
         object:
+
+bar_alert:
+  name: Play an alert on the bar
+  description: >
+    Flash an alert on a PlaySync bar. It plays over what is showing and then gives it
+    back. It waits for a round to end unless you mark it urgent. This is a notice, not
+    a safety alarm.
+  fields:
+    entity_id:
+      name: Bar entity
+      description: Any entity of the bar.
+      required: true
+      selector:
+        entity:
+          integration: smartghar
+    pattern:
+      name: Pattern
+      description: The alert pattern the bar offers (default pulse).
+      required: false
+      example: pulse
+      selector:
+        text:
+    color:
+      name: Colour
+      description: "#rrggbb or [r, g, b]."
+      required: false
+      selector:
+        color_rgb:
+    repeat:
+      name: Repeats
+      description: How many times, 1 to 20.
+      required: false
+      selector:
+        number:
+          min: 1
+          max: 20
+    sound:
+      name: Sound
+      description: Also beep the buzzer, if the buzzer is not Off.
+      required: false
+      selector:
+        boolean:
+    urgent:
+      name: Urgent
+      description: Play at once, without waiting for a round to end.
+      required: false
+      selector:
+        boolean:
+
+bar_zone:
+  name: Fill a zone of the bar
+  description: >
+    Light one of the bar's four zones from 0 to 100 percent, for example one zone per tank.
+  fields:
+    entity_id:
+      name: Bar entity
+      description: Any entity of the bar.
+      required: true
+      selector:
+        entity:
+          integration: smartghar
+    zone:
+      name: Zone
+      description: Zone 1 to 4.
+      required: true
+      selector:
+        number:
+          min: 1
+          max: 4
+    value:
+      name: Value
+      description: How much of the zone is lit, 0 to 100.
+      required: true
+      selector:
+        number:
+          min: 0
+          max: 100
+          unit_of_measurement: "%"
+    color:
+      name: Colour
+      description: "#rrggbb or [r, g, b]. Optional."
+      required: false
+      selector:
+        color_rgb:
+
+bar_timer:
+  name: Start a countdown on the bar
+  description: Show a countdown on the bar. Seconds 0 cancels a running timer.
+  fields:
+    entity_id:
+      name: Bar entity
+      description: Any entity of the bar.
+      required: true
+      selector:
+        entity:
+          integration: smartghar
+    seconds:
+      name: Seconds
+      description: 0 to 86400.
+      required: true
+      selector:
+        number:
+          min: 0
+          max: 86400
+          unit_of_measurement: s

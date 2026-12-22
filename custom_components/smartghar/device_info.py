@@ -21,6 +21,7 @@ from typing import TYPE_CHECKING, Any
 
 from homeassistant.helpers.device_registry import DeviceInfo
 
+from .bar_logic import playsync_model
 from .const import (
     DEVICE_KIND_SWITCH,
     DOMAIN,
@@ -49,7 +50,10 @@ def hub_device_info(coordinator: SmartGharCoordinator) -> DeviceInfo:
     return DeviceInfo(
         identifiers={(DOMAIN, coordinator.hub_id)},
         manufacturer=MANUFACTURER,
-        model=hub_model_for_product(info.get("product")),
+        model=(
+            playsync_model(info) if info.get("product") == "playsync"
+            else hub_model_for_product(info.get("product"))
+        ),
         name=info["hub_name"],
         sw_version=info.get("fw_version"),
         configuration_url=f"http://{coordinator.client.host}/",

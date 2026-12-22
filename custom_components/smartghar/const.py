@@ -48,6 +48,10 @@ DEVICE_KIND_SPEAKER = "speaker"
 # PixelDisplay — HUB75 64x32 smart display. Standalone hub (product="pixeldisplay")
 # presenting one device of this kind (id=1): panel, apps, message, touch/dial.
 DEVICE_KIND_DISPLAY = "display"
+# PlaySync — LED light bar and party-game box (Arcade, Lite). Standalone hub
+# (product="playsync") presenting one device of this kind (id=1): light, level,
+# mode, game and players. See bar_logic.py and docs/protocol/v1.md.
+DEVICE_KIND_BAR = "bar"
 
 # Config keys
 CONF_HUB_ID = "hub_id"
@@ -65,6 +69,8 @@ MODEL_HUB_TANKSYNC = "TankSync Hub"
 MODEL_HUB_AMBISENSE = "AmbiSense Hub"
 MODEL_HUB_AUVRA = "Auvra"
 MODEL_HUB_PIXELDISPLAY = "DotSync"
+# PlaySync Arcade / Lite: the exact name comes from bar_logic.playsync_model(info).
+MODEL_HUB_PLAYSYNC = "PlaySync"
 MODEL_HUB_GENERIC = "SmartGhar Hub"
 
 MODEL_TANK = "TankSync TX (Tank)"
@@ -96,4 +102,6 @@ def hub_model_for_product(product: str | None) -> str:
         return MODEL_HUB_AUVRA
     if product == "pixeldisplay":
         return MODEL_HUB_PIXELDISPLAY
+    if product == "playsync":
+        return MODEL_HUB_PLAYSYNC
     return MODEL_HUB_GENERIC

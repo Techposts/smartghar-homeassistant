@@ -20,6 +20,7 @@ from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.util import dt as dt_util
 
 from .api import SmartGharHubClient
+from .bar_services import async_register_bar_services
 from .const import (
     CONF_CONNECTION,
     CONF_LOCAL_TOKEN,
@@ -66,6 +67,7 @@ SERIAL_PLATFORMS: list[Platform] = [
 PLATFORMS: list[Platform] = [
     Platform.SENSOR,
     Platform.BINARY_SENSOR,
+    Platform.LIGHT,
     Platform.NUMBER,
     Platform.TEXT,
     Platform.BUTTON,
@@ -171,6 +173,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     hass.data.setdefault(DOMAIN, {})
     await _async_register_services(hass)
     await async_register_display_services(hass)
+    await async_register_bar_services(hass)
 
     # USB-CDC coordinator ("HA stick"): a hub plugged into the HA machine
     # speaking the proto-v1 NDJSON serial protocol. No WiFi/HTTP involved;

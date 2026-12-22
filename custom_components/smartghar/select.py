@@ -15,10 +15,21 @@ from homeassistant.components.select import SelectEntity
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import EntityCategory
 from homeassistant.core import HomeAssistant
+from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.device_registry import DeviceInfo
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
+from .bar_entity import SmartGharBarEntity, bar_ids_with
+from .bar_logic import (
+    BUZZER_LEVELS,
+    CAP_BAR,
+    CAP_BUZZER,
+    MODES,
+    WRITABLE_MODES,
+    buzzer_of,
+    mode_of,
+)
 from .const import DOMAIN
 from .coordinator import SmartGharCoordinator
 from .device_info import hub_device_info
@@ -71,6 +82,10 @@ async def async_setup_entry(
             entities.append(SmartGharDisplayTheme(coordinator, device_id))
     for device_id in display_ids_with(coordinator, CAP_DISPLAY, config_key="touch_model"):
         entities.append(SmartGharDisplayTouchModel(coordinator, device_id))
+    for device_id in bar_ids_with(coordinator, CAP_BAR):
+        entities.append(SmartGharBarMode(coordinator, device_id))
+    for device_id in bar_ids_with(coordinator, CAP_BUZZER):
+        entities.append(SmartGharBarBuzzer(coordinator, device_id))
     entities.extend(VoiceSelect(coordinator, s) for s in voice_settings_for(coordinator, "select"))
     if voice_entities_wanted(coordinator) and voice_satellite_enabled(entry):
         entities.append(SmartGharPipelineSelect(hass, coordinator))
@@ -232,3 +247,47 @@ class SmartGharDisplayTouchModel(SmartGharDisplayEntity, SelectEntity):
 
     async def async_select_option(self, option: str) -> None:
         await self._put({"touch_model": option})
+
+
+# ─── PlaySync selects (capability-gated; unverified on hardware) ──────────────
+
+
+class SmartGharBarMode(SmartGharBarEntity, SelectEntity):
+    """What the bar shows: Light, Level, Status bar, Game or Off. Home Assistant never
+    starts a game (that is done on the bar), so "game" is shown but cannot be chosen."""
+
+    _key = "mode"
+    _capability = CAP_BAR
+    _attr_translation_key = "bar_mode"
+    _attr_icon = "mdi:led-strip"
+    _attr_options = list(MODES)
+
+    @property
+    def current_option(self) -> str | None:
+        return mode_of(self._dev)
+
+    async def async_select_option(self, option: str) -> None:
+        if option not in WRITABLE_MODES:
+            raise HomeAssistantError(
+                "Home Assistant cannot start a game. Start it on the bar; "
+                "choose Light, Level, Status bar or Off here."
+            )
+        await self._put({"mode": option})
+
+
+class SmartGharBarBuzzer(SmartGharBarEntity, SelectEntity):
+    """How loud the bar's buzzer is: Off, Low or Normal."""
+
+    _key = "buzzer"
+    _capability = CAP_BUZZER
+    _attr_translation_key = "bar_buzzer"
+    _attr_entity_category = EntityCategory.CONFIG
+    _attr_icon = "mdi:volume-medium"
+    _attr_options = list(BUZZER_LEVELS)
+
+    @property
+    def current_option(self) -> str | None:
+        return buzzer_of(self._dev)
+
+    async def async_select_option(self, option: str) -> None:
+        await self._put({"buzzer": option})

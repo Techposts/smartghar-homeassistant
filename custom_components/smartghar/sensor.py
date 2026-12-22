@@ -41,6 +41,8 @@ from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 from homeassistant.util import dt as dt_util
 
+from .bar_entity import SmartGharBarEntity, bar_ids_with
+from .bar_logic import CAP_GAME, players_of
 from .const import (
     CONF_CONNECTION,
     CONNECTION_USB,
@@ -330,6 +332,10 @@ async def async_setup_entry(
     async_add_display_apps(entry, coordinator, async_add_entities, timer_rows, SmartGharDisplayTimer)
     async_add_display_apps(entry, coordinator, async_add_entities, counter_rows, SmartGharDisplayCounter)
     async_add_display_apps(entry, coordinator, async_add_entities, score_rows, SmartGharDisplayScore)
+
+    # PlaySync: phones playing, only on a bar that reports `players`.
+    for device_id in bar_ids_with(coordinator, CAP_GAME, state_key="players"):
+        entities.append(SmartGharBarPlayers(coordinator, device_id))
 
     entities.extend(pump_sensors_for(coordinator))
 
@@ -996,3 +1002,20 @@ class SmartGharDisplayScore(_SmartGharDisplayAppSensor):
     def extra_state_attributes(self) -> dict[str, Any]:
         row = self._row or {}
         return {"team_a": row.get("a"), "team_b": row.get("b")}
+
+
+# ─── PlaySync sensor (capability-gated; unverified on hardware) ───────────────
+
+
+class SmartGharBarPlayers(SmartGharBarEntity, SensorEntity):
+    """How many phones are connected to the bar's game page."""
+
+    _key = "players"
+    _capability = CAP_GAME
+    _attr_translation_key = "bar_players"
+    _attr_state_class = SensorStateClass.MEASUREMENT
+    _attr_icon = "mdi:account-multiple"
+
+    @property
+    def native_value(self) -> int | None:
+        return players_of(self._dev)
