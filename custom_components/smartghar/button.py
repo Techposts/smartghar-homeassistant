@@ -25,6 +25,8 @@ from .const import (  # serial coordinator entries
 )
 from .coordinator import SmartGharCoordinator
 from .device_info import hub_device_info, subdevice_device_info, switch_device_info
+from .display_entity import SmartGharDisplayEntity, display_ids_with
+from .display_logic import CAP_MESSAGE
 from .voice_entity import (
     VoiceTalkButton,
     voice_entities_wanted,
@@ -53,6 +55,8 @@ async def async_setup_entry(
     for sw in coordinator.switches:
         if "address" in sw:
             entities.append(SmartGharSwitchResumeAuto(coordinator, sw["address"]))
+    for device_id in display_ids_with(coordinator, CAP_MESSAGE):
+        entities.append(SmartGharDisplayClear(coordinator, device_id))
     if voice_entities_wanted(coordinator):
         entities.append(VoiceTalkButton(coordinator))
     async_add_entities(entities)
@@ -242,3 +246,15 @@ class SmartGharSerialPairButton(ButtonEntity):
 def _async_setup_serial_buttons(hass, entry, async_add_entities) -> None:
     coordinator = hass.data[DOMAIN][entry.entry_id]
     async_add_entities([SmartGharSerialPairButton(coordinator)])
+
+
+class SmartGharDisplayClear(SmartGharDisplayEntity, ButtonEntity):
+    """Clear the message on the panel and any held app (back to the rotation)."""
+
+    _key = "clear"
+    _capability = CAP_MESSAGE
+    _attr_translation_key = "display_clear"
+    _attr_icon = "mdi:message-off"
+
+    async def async_press(self) -> None:
+        await self._command("clear")

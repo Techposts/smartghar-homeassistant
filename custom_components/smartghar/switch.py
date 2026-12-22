@@ -37,6 +37,14 @@ from .const import (
 )
 from .coordinator import SmartGharCoordinator
 from .device_info import hub_device_info, subdevice_device_info, switch_device_info
+from .display_entity import SmartGharDisplayEntity, display_ids_with
+from .display_logic import (
+    CAP_APPS,
+    CAP_DISPLAY,
+    CAP_TOUCH,
+    brightness_is_auto,
+    screen_is_on,
+)
 from .serial_entity import SmartGharSerialNodeEntity, async_add_serial_nodes
 from .speaker_entity import SmartGharSpeakerConfigEntity, speaker_ids_with
 from .speaker_logic import CAP_EQ
@@ -89,6 +97,9 @@ async def async_setup_entry(
     # because turning it off removes the radio/url_play/announce capabilities.
     for device_id in speaker_ids_with(coordinator, None, "streams"):
         entities.append(SmartGharSpeakerStreams(coordinator, device_id))
+    for cls in DISPLAY_SWITCHES:
+        for device_id in display_ids_with(coordinator, cls._capability, config_key=cls._config_key):
+            entities.append(cls(coordinator, device_id))
     entities.extend(VoiceSwitch(coordinator, s) for s in voice_settings_for(coordinator, "switch"))
     async_add_entities(entities)
 
@@ -382,6 +393,96 @@ class SmartGharSpeakerStreams(SmartGharSpeakerConfigEntity, SwitchEntity):
 
     async def async_turn_off(self, **kwargs: Any) -> None:
         await self._put({"streams": False})
+
+
+# ─── PixelDisplay switches (capability-gated; unverified on hardware) ─────────
+
+
+class _DisplaySwitch(SmartGharDisplayEntity, SwitchEntity):
+    """On/off display setting written as PUT {`_put_key`: bool}."""
+
+    _put_key: str = ""
+    _config_key: str | None = None  # also require this key in v1 config
+    _attr_device_class = SwitchDeviceClass.SWITCH
+
+    def _is_on(self) -> bool | None:
+        raise NotImplementedError
+
+    @property
+    def is_on(self) -> bool | None:
+        return self._is_on()
+
+    async def async_turn_on(self, **kwargs: Any) -> None:
+        await self._put({self._put_key: True})
+
+    async def async_turn_off(self, **kwargs: Any) -> None:
+        await self._put({self._put_key: False})
+
+
+class SmartGharDisplayScreen(_DisplaySwitch):
+    """Screen on/off. Off dims the panel to minimum (state.power "sleep")."""
+
+    _key = "screen"
+    _capability = CAP_DISPLAY
+    _put_key = "screen_on"
+    _attr_translation_key = "display_screen"
+    _attr_icon = "mdi:monitor"
+
+    def _is_on(self) -> bool | None:
+        return screen_is_on(self._dev)
+
+
+class SmartGharDisplayAutoBrightness(_DisplaySwitch):
+    """Follow the light sensor. Turn off for a manual level (the brightness number)."""
+
+    _key = "brightness_auto"
+    _capability = CAP_DISPLAY
+    _put_key = "brightness_auto"
+    _attr_translation_key = "display_brightness_auto"
+    _attr_icon = "mdi:brightness-auto"
+
+    def _is_on(self) -> bool | None:
+        return brightness_is_auto(self._dev)
+
+
+class SmartGharDisplayRotate(_DisplaySwitch):
+    """Cycle through the apps on a timer."""
+
+    _key = "rotate"
+    _capability = CAP_APPS
+    _config_key = "rotate"
+    _put_key = "rotate"
+    _attr_translation_key = "display_rotate"
+    _attr_entity_category = EntityCategory.CONFIG
+    _attr_icon = "mdi:rotate-right"
+
+    def _is_on(self) -> bool | None:
+        value = self._value("rotate")
+        return None if value is None else bool(value)
+
+
+class SmartGharDisplayTouchActions(_DisplaySwitch):
+    """On: taps change app / screen on the device. Off: taps only raise HA events."""
+
+    _key = "touch_actions"
+    _capability = CAP_TOUCH
+    _config_key = "touch_actions"
+    _put_key = "touch_actions"
+    _attr_translation_key = "display_touch_actions"
+    _attr_entity_category = EntityCategory.CONFIG
+    _attr_icon = "mdi:gesture-tap"
+
+    def _is_on(self) -> bool | None:
+        value = self._value("touch_actions")
+        return None if value is None else bool(value)
+
+
+DISPLAY_SWITCHES: tuple[type[_DisplaySwitch], ...] = (
+    SmartGharDisplayScreen,
+    SmartGharDisplayAutoBrightness,
+    SmartGharDisplayRotate,
+    SmartGharDisplayTouchActions,
+)
 
 
 # ─── USB-CDC coordinator ("HA stick") pump/relay switch ─────────────────────

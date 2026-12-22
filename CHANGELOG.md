@@ -2,6 +2,39 @@
 
 All notable changes to the SmartGhar Home Assistant integration. Versions follow [SemVer](https://semver.org).
 
+## Unreleased - PixelDisplay (unverified on hardware)
+
+### Added
+
+- **PixelDisplay (HUB75 64x32 smart display)**: capability-gated brightness, auto brightness, screen, app, rotation,
+  theme, message, clear, presence, temperature, humidity, illuminance, fault and status entities, plus touch and dial
+  event entities. Services `display_message`, `display_clear`, `display_push`, and an options field that feeds chosen
+  HA entities into the display's data slots. See `custom_components/smartghar/DISPLAY_SUPPORT.md`. Written to the draft
+  API spec; no firmware exists yet, so none of it has run against a real display.
+
+- **PixelDisplay v3 (lap F1, unverified)**: bus event `smartghar_display_event` from the display's events ring (timer_done,
+  work_break, habit_done, reset_press, alarm_ring, countdown_zero); services `display_card`, `display_counter`,
+  `display_command`, and `display_push` with trend / delta / level / series / colour and batches of up to 8; sensors for
+  each timer, counter and scoreboard app, "App pinned", four service-fault binary sensors, "Last push" and a
+  `Touch behaviour` select (both off by default); feed lines take `template=`, `trend=`, `delta=`, `series=`, `level=`,
+  `ttl=`, `attr=`, `color=`. Message limit is now 95 bytes (the panel's), duration 1 to 600 s.
+
+- **PixelDisplay (lap F2, unverified)**:
+  - Options: pick one of the display's apps and edit its settings. The form is built from the display's `GET /schema`
+    (number range, choices, text length, on/off, lists and objects as text), checked here and then sent with the app list
+    revision (`PUT /apps/<id>`, one retry on a stale revision). A new firmware setting needs no change here.
+  - Eight blueprints, `display-doorbell`, `display-washer-done`, `display-tank-low`, `display-door-open`,
+    `display-energy-live`, `display-calendar-next`, `display-now-playing`, `display-show-entity`, with a README. Text is
+    cut to Latin letters and the panel's limits before it is sent.
+  - Hindi (`hi`) names for the new entities, the six display services and the new options: an unreviewed draft
+    (`translations/HI_DRAFT.md`). The display services now have their names and field texts in `strings.json`.
+
+### Fixed
+
+- `services.yaml` could not be read by Home Assistant's YAML loader (four descriptions with an unquoted colon, from lap
+  F1), so no service description would have loaded. Quoted, and a test now loads the file with Home Assistant's own loader.
+- `display_logic.message_command` docstring said 160 bytes; the limit is 95.
+
 ## v0.14.0 — Pump history and time rules
 
 ### Added

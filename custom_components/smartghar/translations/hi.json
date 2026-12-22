@@ -30,6 +30,39 @@
       },
       "pump_last_run": {
         "name": "पंप की आखिरी चलाई"
+      },
+      "display_temperature": {
+        "name": "तापमान"
+      },
+      "display_humidity": {
+        "name": "नमी"
+      },
+      "display_illuminance": {
+        "name": "रोशनी"
+      },
+      "display_presence_nearest": {
+        "name": "सामने कितनी दूर"
+      },
+      "display_status_icon": {
+        "name": "स्टेटस आइकन"
+      },
+      "display_push_seen": {
+        "name": "आखिरी पुश (डिस्प्ले अपटाइम)"
+      },
+      "display_timer": {
+        "name": "टाइमर {app}",
+        "state": {
+          "idle": "तैयार",
+          "running": "चल रहा है",
+          "paused": "रुका हुआ (पॉज़)",
+          "done": "पूरा"
+        }
+      },
+      "display_counter": {
+        "name": "काउंटर {app}"
+      },
+      "display_score": {
+        "name": "स्कोर {app}"
       }
     },
     "switch": {
@@ -47,6 +80,18 @@
       },
       "wyoming_advertise": {
         "name": "स्टॉक Wyoming को दिखाएँ"
+      },
+      "display_screen": {
+        "name": "स्क्रीन"
+      },
+      "display_brightness_auto": {
+        "name": "अपने-आप चमक"
+      },
+      "display_rotate": {
+        "name": "ऐप बदलते रहें"
+      },
+      "display_touch_actions": {
+        "name": "टच से पैनल चले"
       }
     },
     "select": {
@@ -89,16 +134,80 @@
           "aggressive": "तेज़",
           "relaxed": "आराम से"
         }
+      },
+      "display_app": {
+        "name": "ऐप"
+      },
+      "display_theme": {
+        "name": "थीम"
+      },
+      "display_touch_model": {
+        "name": "टच व्यवहार",
+        "state": {
+          "apps": "ऐप्स (बीच का पैड ऐप के पास)",
+          "classic": "क्लासिक"
+        }
       }
     },
     "number": {
       "duck_db": {
         "name": "संगीत धीमा करने की गहराई"
+      },
+      "display_brightness": {
+        "name": "चमक"
+      },
+      "display_dwell": {
+        "name": "हर ऐप के सेकंड"
+      },
+      "display_sleep_after": {
+        "name": "पैनल इतनी देर बाद सोए"
+      },
+      "display_temp_offset": {
+        "name": "तापमान सुधार"
       }
     },
     "button": {
       "voice_talk": {
         "name": "बोलें"
+      },
+      "display_clear": {
+        "name": "संदेश हटाएं"
+      }
+    },
+    "binary_sensor": {
+      "display_fault": {
+        "name": "खराबी"
+      },
+      "display_time_problem": {
+        "name": "घड़ी सेट नहीं"
+      },
+      "display_pinned": {
+        "name": "ऐप पिन है"
+      },
+      "display_fault_data_key": {
+        "name": "सर्विस की (key) में समस्या"
+      },
+      "display_fault_data_quota": {
+        "name": "सर्विस की सीमा पूरी हो गई"
+      },
+      "display_fault_data_parse": {
+        "name": "सर्विस का जवाब पढ़ा नहीं जा सका"
+      },
+      "display_fault_device_data": {
+        "name": "डिवाइस के ऐप डेटा में समस्या"
+      }
+    },
+    "text": {
+      "display_message": {
+        "name": "संदेश"
+      }
+    },
+    "event": {
+      "display_touch": {
+        "name": "टच"
+      },
+      "display_dial": {
+        "name": "डायल"
       }
     }
   },
@@ -110,9 +219,35 @@
         "data": {
           "voice_ready": "वॉइस-रेडी: Assist को यह डिवाइस दिखाएँ",
           "voice_satellite": "इस इंटीग्रेशन में वॉइस असिस्टेंट",
-          "water_arrival_times": "पानी आने के समय (जैसे 06:30, 18:00)"
+          "water_arrival_times": "पानी आने के समय (जैसे 06:30, 18:00)",
+          "display_feeds": "डिस्प्ले फ़ीड (हर लाइन में एक: slot_id = entity_id | नाम | इकाई | आइकन)",
+          "edit_app": "डिस्प्ले के किसी एक ऐप की सेटिंग भी बदलें"
+        },
+        "data_description": {
+          "voice_satellite": "स्पीकर के वॉइस असिस्टेंट को यहीं जोड़ता है, ताकि वह एक ही डिवाइस रहे। टिक हटाने पर स्पीकर वापस Wyoming इंटीग्रेशन के पास चला जाता है।",
+          "display_feeds": "Home Assistant की वे एंटिटी जो डिस्प्ले दिखाता है। उदाहरण: tank1 = sensor.tank_level | Drinking | % | water",
+          "edit_app": "वैकल्पिक। अगले पेज पर उस ऐप की सेटिंग दिखेंगी, जो डिस्प्ले से ही पढ़ी गई हैं।"
         }
+      },
+      "app_params": {
+        "title": "ऐप सेटिंग: {app}",
+        "description": "ये सेटिंग डिस्प्ले से आई हैं। डिफ़ॉल्ट के लिए खाना खाली छोड़ें।\n\n{help}",
+        "data": {}
       }
+    },
+    "error": {
+      "invalid_feeds": "कुछ लाइनें सही रूप में नहीं हैं: slot_id = entity_id | नाम | इकाई | आइकन",
+      "param_not_a_number": "पूर्ण संख्या लिखें।",
+      "param_out_of_range": "संख्या उस सीमा से बाहर है जो डिस्प्ले मानता है।",
+      "param_not_allowed": "सूची में से कोई एक मान चुनें।",
+      "param_too_long": "टेक्स्ट डिस्प्ले के लिए बहुत लंबा है।",
+      "param_bad_json": "सही प्रकार का मान्य JSON लिखें (सूची [ ] में, ऑब्जेक्ट { } में)।",
+      "param_required": "यह सेटिंग ज़रूरी है।",
+      "param_bad_color": "#rrggbb या थीम का रंग-नाम इस्तेमाल करें।",
+      "param_too_many": "इस सेटिंग के लिए प्रविष्टियाँ बहुत ज़्यादा हैं।",
+      "app_rejected": "डिस्प्ले ने ये सेटिंग नहीं मानीं।",
+      "app_save_failed": "डिस्प्ले सेटिंग सहेज नहीं सका। फिर कोशिश करें।",
+      "cannot_connect": "डिस्प्ले तक पहुँच नहीं हो सकी।"
     }
   },
   "issues": {
@@ -163,5 +298,191 @@
     "confirm_too_many": "{name} पर दबाकर पुष्टि वाले बहुत ज़्यादा अनुरोध आ चुके हैं। कुछ मिनट बाद फिर कोशिश करें।",
     "confirm_in_progress": "{name} पहले के अनुरोध के लिए पहले से दबाने का इंतज़ार कर रहा है। पहले उसे पूरा करें या खत्म होने दें।",
     "confirm_failed": "{name} ने पुष्टि स्वीकार नहीं की। कुछ नहीं बदला। अनुरोध फिर से शुरू करें।"
+  },
+  "services": {
+    "display_message": {
+      "name": "डिस्प्ले पर संदेश दिखाएँ",
+      "description": "PixelDisplay पर संदेश स्क्रॉल करें। डिस्प्ले की कोई भी एंटिटी चुनें। सादे टेक्स्ट के लिए डिस्प्ले का Message बॉक्स काफ़ी है; यह सर्विस अवधि, आइकन, रंग, दोहराव और प्राथमिकता जोड़ती है। urgent संदेश चल रहे ऐप को रोककर पैनल जगा देता है।",
+      "fields": {
+        "entity_id": {
+          "name": "डिस्प्ले एंटिटी",
+          "description": "डिस्प्ले की कोई भी एंटिटी।"
+        },
+        "text": {
+          "name": "टेक्स्ट",
+          "description": "UTF-8 के अधिकतम 95 बाइट (पैनल की सीमा)।"
+        },
+        "duration": {
+          "name": "अवधि",
+          "description": "पैनल पर कितने सेकंड, 1 से 600 (डिफ़ॉल्ट 15)।"
+        },
+        "icon": {
+          "name": "आइकन",
+          "description": "डिस्प्ले का बना-बनाया आइकन id।"
+        },
+        "color": {
+          "name": "रंग",
+          "description": "#rrggbb या थीम का रोल।"
+        },
+        "repeat": {
+          "name": "दोहराव",
+          "description": "स्क्रॉल कितनी बार, 1 से 10।"
+        },
+        "priority": {
+          "name": "प्राथमिकता",
+          "description": "urgent किसी भी ऐप को रोककर पैनल जगा देता है।"
+        }
+      }
+    },
+    "display_clear": {
+      "name": "डिस्प्ले का संदेश हटाएँ",
+      "description": "संदेश और रोका हुआ ऐप हटाएँ; डिस्प्ले अपने घूमते क्रम पर लौट आता है।",
+      "fields": {
+        "entity_id": {
+          "name": "डिस्प्ले एंटिटी",
+          "description": "डिस्प्ले की कोई भी एंटिटी।"
+        }
+      }
+    },
+    "display_push": {
+      "name": "डिस्प्ले के स्लॉट में मान भेजें",
+      "description": "डिस्प्ले के किसी डेटा स्लॉट में मान डालें (`slot:<id>` से जुड़ा कार्ड उसे दिखाता है)। TTL के भीतर दोबारा न भेजने पर मान के साथ पुराने होने का बिंदु दिखता है। एक स्लॉट के लिए `slot` और `value` दें, या कई के लिए `items` (अधिकतम 8, सब या कुछ नहीं)। लगातार चलने वाले फ़ीड के लिए ऑटोमेशन की जगह डिस्प्ले के विकल्प (डेटा फ़ीड) इस्तेमाल करें।",
+      "fields": {
+        "entity_id": {
+          "name": "डिस्प्ले एंटिटी",
+          "description": "डिस्प्ले की कोई भी एंटिटी।"
+        },
+        "slot": {
+          "name": "स्लॉट",
+          "description": "स्लॉट id, a-z, 0-9 और _ के 1 से 16 अक्षर।"
+        },
+        "value": {
+          "name": "मान"
+        },
+        "unit": {
+          "name": "इकाई",
+          "description": "अधिकतम 6 अक्षर।"
+        },
+        "label": {
+          "name": "नाम",
+          "description": "अधिकतम 16 अक्षर।"
+        },
+        "icon": {
+          "name": "आइकन"
+        },
+        "ttl": {
+          "name": "वैधता (TTL)",
+          "description": "कितने सेकंड बाद मान पुराना माना जाए (1 से 604800, डिफ़ॉल्ट 600)।"
+        },
+        "trend": {
+          "name": "रुझान"
+        },
+        "delta": {
+          "name": "बदलाव का टेक्स्ट",
+          "description": "अधिकतम 10 अक्षर, जैसे \"+0.9%\"।"
+        },
+        "level": {
+          "name": "स्तर",
+          "description": "0 से 100, कार्ड इसे पट्टी या गेज की तरह बनाता है।"
+        },
+        "series": {
+          "name": "श्रृंखला",
+          "description": "स्पार्कलाइन के लिए अधिकतम 32 संख्याओं की सूची (सबसे नई 32 रखी जाती हैं)।"
+        },
+        "color": {
+          "name": "रंग",
+          "description": "#rrggbb या थीम का रोल।"
+        },
+        "items": {
+          "name": "आइटम",
+          "description": "slot और value की जगह एक बैच: अधिकतम 8 map, हर एक में slot, value और unit, label, icon, ttl, trend, delta, level, series, color में से कोई भी।"
+        }
+      }
+    },
+    "display_card": {
+      "name": "डिस्प्ले पर कार्ड बनाएँ या बदलें",
+      "description": "card प्रकार का ऐप बनाएँ (या बदलें): स्लॉट या तय टेक्स्ट से भरा टेम्पलेट। किसी फ़ील्ड को \"slot:<id>\" से स्लॉट से जोड़ें और उस स्लॉट को display_push से भरें। कार्ड दूसरे ऐप के साथ घूमता है (डिस्प्ले में अधिकतम 8 कार्ड)।",
+      "fields": {
+        "entity_id": {
+          "name": "डिस्प्ले एंटिटी",
+          "description": "डिस्प्ले की कोई भी एंटिटी।"
+        },
+        "id": {
+          "name": "कार्ड id",
+          "description": "a-z, 0-9 और _ के 1 से 15 अक्षर। वही id दोबारा देने पर कार्ड बदल जाता है।"
+        },
+        "template": {
+          "name": "टेम्पलेट"
+        },
+        "bind": {
+          "name": "फ़ील्ड",
+          "description": "फ़ील्ड से स्लॉट या टेक्स्ट, जैसे {\"main\": \"slot:tank1\", \"label\": \"Tank\"}। हर टेम्पलेट के फ़ील्ड डिस्प्ले के अपने पेज और GET /schema में हैं।"
+        },
+        "pages": {
+          "name": "पेज",
+          "description": "अधिकतम 4 पेज, हर एक {\"bind\": {...}, \"dwell_s\": 6}, एक के बाद एक दिखते हैं।"
+        },
+        "dwell": {
+          "name": "पैनल पर सेकंड",
+          "description": "2 से 300 (डिफ़ॉल्ट 8)।"
+        },
+        "icon": {
+          "name": "आइकन"
+        },
+        "color": {
+          "name": "रंग",
+          "description": "#rrggbb या थीम का रोल।"
+        },
+        "enabled": {
+          "name": "घूमते क्रम में दिखाएँ"
+        },
+        "schedule": {
+          "name": "घंटे",
+          "description": "केवल दो समय के बीच दिखाएँ, {\"from\": \"08:00\", \"to\": \"22:00\"}।"
+        },
+        "rules": {
+          "name": "नियम",
+          "description": "{\"only_if_present\": true, \"alert_above\": 80, \"alert_below\": 20, \"priority\": \"urgent\"}।"
+        }
+      }
+    },
+    "display_counter": {
+      "name": "डिस्प्ले का काउंटर बदलें",
+      "description": "काउंटर ऐप में जोड़ें, घटाएँ, मान तय करें या रीसेट करें। push किया गया मान काउंटर तय नहीं करता: इसके लिए यही सर्विस इस्तेमाल करें।",
+      "fields": {
+        "entity_id": {
+          "name": "डिस्प्ले एंटिटी",
+          "description": "डिस्प्ले की कोई भी एंटिटी।"
+        },
+        "action": {
+          "name": "क्रिया"
+        },
+        "app": {
+          "name": "काउंटर ऐप id",
+          "description": "डिस्प्ले पर काउंटर ऐप की id।"
+        },
+        "value": {
+          "name": "मान",
+          "description": "set के लिए: -999999 से 999999 के बीच पूर्ण संख्या।"
+        }
+      }
+    },
+    "display_command": {
+      "name": "डिस्प्ले को कोई भी कमांड भेजें",
+      "description": "सामान्य कमांड: next_app, prev_app, pin, unpin, show_app, message, clear, screen_on, screen_off, play_animation, timer_start/stop/reset, stopwatch_start/stop/reset/lap, counter_inc/dec/set/reset, score_inc, score_reset, alarm_snooze, alarm_stop, sign_set। डिस्प्ले खुद आर्ग्यूमेंट जाँचकर गलती बताता है।",
+      "fields": {
+        "entity_id": {
+          "name": "डिस्प्ले एंटिटी",
+          "description": "डिस्प्ले की कोई भी एंटिटी।"
+        },
+        "command": {
+          "name": "कमांड"
+        },
+        "params": {
+          "name": "आर्ग्यूमेंट",
+          "description": "कमांड के आर्ग्यूमेंट का map, जैसे {\"app\": \"tank\", \"seconds\": 20}।"
+        }
+      }
+    }
   }
 }

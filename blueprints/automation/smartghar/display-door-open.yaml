@@ -1,0 +1,75 @@
+blueprint:
+  name: SmartGhar PixelDisplay - Door open too long
+  description: >
+    Shows "Door open 5 min" on the PixelDisplay when a door or window sensor
+    has been open longer than the minutes you choose. The name is shown in
+    plain Latin letters only, up to 16 characters; leave it empty to use the
+    sensor's own name.
+  domain: automation
+  source_url: https://github.com/Techposts/smartghar-homeassistant/blob/main/blueprints/automation/smartghar/display-door-open.yaml
+  homeassistant:
+    min_version: 2024.10.0
+  input:
+    display:
+      name: Display
+      description: Any entity of your PixelDisplay, for example its Message box.
+      selector:
+        entity:
+          filter:
+            - integration: smartghar
+              domain: text
+    door:
+      name: Door or window sensor
+      selector:
+        entity:
+          filter:
+            - domain: binary_sensor
+    door_name:
+      name: Name (optional)
+      description: Leave empty to use the sensor's own name.
+      default: ""
+      selector:
+        text:
+    minutes:
+      name: Open for (minutes)
+      default: 5
+      selector:
+        number:
+          min: 1
+          max: 240
+          unit_of_measurement: min
+    seconds:
+      name: Seconds on the panel
+      default: 30
+      selector:
+        number:
+          min: 1
+          max: 600
+          unit_of_measurement: s
+
+mode: single
+max_exceeded: silent
+
+variables:
+  door: !input door
+  name_in: !input door_name
+  minutes_in: !input minutes
+  own_name: "{{ name_in if name_in | length > 0 else state_attr(door, 'friendly_name') }}"
+  name: "{{ ((own_name | string) | regex_replace('[^ -~]', '') | trim)[:16] or 'Door' }}"
+
+triggers:
+  - trigger: state
+    entity_id: !input door
+    to: "on"
+    for:
+      minutes: !input minutes
+
+actions:
+  - action: smartghar.display_message
+    data:
+      entity_id: !input display
+      text: "{{ name }} open {{ minutes_in | int }} min"
+      icon: door
+      priority: normal
+      duration: !input seconds
+      repeat: 2

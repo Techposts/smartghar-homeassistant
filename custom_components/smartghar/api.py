@@ -187,6 +187,18 @@ class SmartGharHubClient:
             )
         return data
 
+    async def pair_start(self) -> None:
+        """POST /api/v1/auth/pair/start (PixelDisplay): the display shows a 6-digit code on its own panel. The reply never carries the code."""
+        await self._post("/api/v1/auth/pair/start", {})
+
+    async def pair(self, code: str, name: str) -> str:
+        """POST /api/v1/auth/pair: trade the panel code for the token (shown once by the display). The token is never logged or put in an error."""
+        data = await self._post("/api/v1/auth/pair", {"code": code, "name": name})
+        token = data.get("token") if isinstance(data, dict) else None
+        if not isinstance(token, str) or len(token) != 64:
+            raise SmartGharApiError("The display's pairing answer had no token")
+        return token
+
     async def get_devices(self) -> list[dict[str, Any]]:
         """List of attached devices (tanks, eventually power meters etc.)."""
         data = await self._get("/api/v1/devices")
@@ -260,6 +272,50 @@ class SmartGharHubClient:
         radio_prev; their parameters travel in `params`."""
         body: dict[str, Any] = {**(params or {}), "cmd": cmd}
         return await self._post(f"/api/v1/devices/{device_id}/command", body)
+
+    # ── PixelDisplay (schema per DISPLAY_API_SPEC.md; unverified on hardware) ──
+    async def push(self, body: dict[str, Any]) -> dict[str, Any] | None:
+        """Push a value into a data slot. POST /api/v1/push
+        {slot, value, unit?, label?, icon?, level?, ttl_s}. Build `body` with
+        display_logic.push_body()."""
+        return await self._post("/api/v1/push", body)
+
+    async def get_apps(self) -> dict[str, Any]:
+        """App list + order + `rev`. GET /api/v1/apps."""
+        return await self._get("/api/v1/apps")
+
+    async def put_apps(self, rev: int, apps: list[dict[str, Any]]) -> dict[str, Any]:
+        """Replace the whole ordered app list. PUT /api/v1/apps. `rev` must be the
+        one last read; a stale one is a 409 the caller re-reads and retries."""
+        return await self._put("/api/v1/apps", {"rev": rev, "apps": apps})
+
+    async def get_schema(self) -> dict[str, Any]:
+        """App types, their parameters, limits, templates, commands. GET /api/v1/schema."""
+        return await self._get("/api/v1/schema")
+
+    async def put_app(self, app_id: str, body: dict[str, Any]) -> dict[str, Any]:
+        """Edit one app (partial body, e.g. {"rev": n, "params": {...}}).
+        PUT /api/v1/apps/<id>; a stale `rev` is a 409 `stale_rev`."""
+        return await self._put(f"/api/v1/apps/{app_id}", body)
+
+    async def put_card(self, card_id: str, body: dict[str, Any]) -> dict[str, Any]:
+        """Create or replace the app of type `card` with this id. PUT /api/v1/cards/<id>.
+        `body` is display_logic.card_body() plus `rev` (read it from get_apps(); a stale
+        one is a 409 `stale_rev`)."""
+        return await self._put(f"/api/v1/cards/{card_id}", body)
+
+    async def get_themes(self) -> dict[str, Any]:
+        """Built-in + custom themes and the active one. GET /api/v1/themes."""
+        return await self._get("/api/v1/themes")
+
+    async def put_theme(self, theme_id: str) -> dict[str, Any]:
+        """Activate a theme. PUT /api/v1/theme {"id": ...}."""
+        return await self._put("/api/v1/theme", {"id": theme_id})
+
+    async def put_asset(self, asset_id: str, payload: dict[str, Any]) -> dict[str, Any]:
+        """Upload a small animation asset. PUT /api/v1/assets/<id> (JSON body;
+        the wire format of an asset is not fixed in the spec yet)."""
+        return await self._put(f"/api/v1/assets/{asset_id}", payload)
 
     async def get_radio_stations(self) -> Any:
         """Auvra radio stations (schema 1.2, capability `radio`).

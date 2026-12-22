@@ -1,0 +1,118 @@
+blueprint:
+  name: SmartGhar PixelDisplay - Next calendar event
+  description: >
+    Shows the next event of a calendar on the PixelDisplay: the time (or the
+    day and time when it is not today) and the title, cut at 16 characters
+    and in plain Latin letters only. Updates when the calendar changes and
+    every 5 minutes.
+
+    When Home Assistant starts the blueprint creates a card named like the
+    card id below (once, at start or when you run the automation by hand). If the display was off at that moment, run this
+    automation once by hand.
+  domain: automation
+  source_url: https://github.com/Techposts/smartghar-homeassistant/blob/main/blueprints/automation/smartghar/display-calendar-next.yaml
+  homeassistant:
+    min_version: 2024.10.0
+  input:
+    display:
+      name: Display
+      description: Any entity of your PixelDisplay, for example its Message box.
+      selector:
+        entity:
+          filter:
+            - integration: smartghar
+              domain: text
+    calendar:
+      name: Calendar
+      selector:
+        entity:
+          filter:
+            - domain: calendar
+    slot:
+      name: Slot id
+      description: >
+        The display's data slot this fills (a to z, 0 to 9 and _, up to 16
+        characters). Change it only if two automations would share one.
+      default: nextevent
+      selector:
+        text:
+    make_card:
+      name: Create the card when Home Assistant starts
+      description: >
+        A card is the screen that shows the slot in the rotation. Turn this
+        off if you made the card yourself (the display web page or the
+        display_card service); then bind its main field to slot:<id>.
+      default: true
+      selector:
+        boolean:
+    card_id:
+      name: Card id
+      description: a to z, 0 to 9 and _, up to 15 characters.
+      default: nextevent
+      selector:
+        text:
+    card_seconds:
+      name: Seconds on the panel
+      default: 8
+      selector:
+        number:
+          min: 2
+          max: 300
+          unit_of_measurement: s
+
+mode: queued
+max: 5
+max_exceeded: silent
+
+variables:
+  calendar: !input calendar
+  title: "{{ ((state_attr(calendar, 'message') or '') | string | regex_replace('[^ -~]', '') | trim)[:16] }}"
+  start: "{{ (state_attr(calendar, 'start_time') or '') | string }}"
+  all_day: "{{ state_attr(calendar, 'all_day') == true }}"
+  today: "{{ now().strftime('%Y-%m-%d') }}"
+  clock: "{{ 'ALL DAY' if all_day else start[11:16] }}"
+  value: >-
+    {{ (clock if start[:10] == today
+        else start[8:10] ~ '/' ~ start[5:7] ~ ' ' ~ clock)[:24] if (start | string) | length >= 16 else 'NONE' }}
+  make_card: !input make_card
+  card_id: !input card_id
+  slot: !input slot
+
+triggers:
+  - trigger: homeassistant
+    event: start
+    id: start
+  - trigger: state
+    entity_id: !input calendar
+    id: change
+  - trigger: time_pattern
+    minutes: "/5"
+    id: refresh
+
+conditions:
+  - condition: template
+    value_template: "{{ states(calendar) not in ['unavailable', 'unknown'] }}"
+
+actions:
+  - if:
+      - condition: template
+        value_template: "{{ make_card and (trigger.platform is none or trigger.id == 'start') }}"
+    then:
+      - action: smartghar.display_card
+        continue_on_error: true
+        data:
+          entity_id: !input display
+          id: "{{ card_id }}"
+          template: hero
+          bind:
+            main: "slot:{{ slot }}"
+          dwell: !input card_seconds
+  - action: smartghar.display_push
+    continue_on_error: true
+    data:
+      entity_id: !input display
+      slot: "{{ slot }}"
+      value: "{{ value }}"
+      label: "{{ title if (title | string) | length > 0 else 'NEXT EVENT' }}"
+      icon: calendar
+      ttl: 900

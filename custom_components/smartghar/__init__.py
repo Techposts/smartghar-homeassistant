@@ -28,6 +28,8 @@ from .const import (
     DOMAIN,
 )
 from .coordinator import SmartGharCoordinator
+from .display_events import async_setup_display_events
+from .display_feed import async_register_display_services, async_setup_display_feed
 from .speaker_logic import capabilities
 from .voice_ready import (
     async_restore_advertise,
@@ -168,6 +170,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     """Set up SmartGhar from a config entry."""
     hass.data.setdefault(DOMAIN, {})
     await _async_register_services(hass)
+    await async_register_display_services(hass)
 
     # USB-CDC coordinator ("HA stick"): a hub plugged into the HA machine
     # speaking the proto-v1 NDJSON serial protocol. No WiFi/HTTP involved;
@@ -221,6 +224,11 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
             hass.config_entries.async_schedule_reload(entry.entry_id)
 
     entry.async_on_unload(coordinator.async_add_listener(_check_capabilities))
+
+    # PixelDisplay: push the HA entities the user mapped into the display's slots.
+    async_setup_display_feed(hass, entry, coordinator)
+    # PixelDisplay: device events (state.events ring) as smartghar_display_event on the bus.
+    async_setup_display_events(hass, entry, coordinator)
 
     # Start the WebSocket push channel after platforms are wired up so
     # entities exist by the time the first snapshot arrives.

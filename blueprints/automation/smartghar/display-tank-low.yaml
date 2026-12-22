@@ -1,0 +1,80 @@
+blueprint:
+  name: SmartGhar PixelDisplay - Tank low
+  description: >
+    Shows "Tank low: 18%" on the PixelDisplay when a water level falls below
+    the level you choose. Works with a TankSync level sensor or any sensor
+    that reports a percentage.
+  domain: automation
+  source_url: https://github.com/Techposts/smartghar-homeassistant/blob/main/blueprints/automation/smartghar/display-tank-low.yaml
+  homeassistant:
+    min_version: 2024.10.0
+  input:
+    display:
+      name: Display
+      description: Any entity of your PixelDisplay, for example its Message box.
+      selector:
+        entity:
+          filter:
+            - integration: smartghar
+              domain: text
+    tank:
+      name: Tank level sensor
+      description: A sensor that reports the level in percent.
+      selector:
+        entity:
+          filter:
+            - domain: sensor
+    tank_name:
+      name: Tank name
+      description: Latin letters only, up to 16 characters.
+      default: Tank
+      selector:
+        text:
+    threshold:
+      name: Low below (%)
+      default: 20
+      selector:
+        number:
+          min: 1
+          max: 99
+          unit_of_measurement: "%"
+    priority:
+      name: Priority
+      description: Urgent interrupts the running app and wakes the panel.
+      default: urgent
+      selector:
+        select:
+          options:
+            - normal
+            - urgent
+    seconds:
+      name: Seconds on the panel
+      default: 30
+      selector:
+        number:
+          min: 1
+          max: 600
+          unit_of_measurement: s
+
+mode: single
+max_exceeded: silent
+
+variables:
+  tank: !input tank
+  name_in: !input tank_name
+  name: "{{ ((name_in | string) | regex_replace('[^ -~]', '') | trim)[:16] or 'Tank' }}"
+
+triggers:
+  - trigger: numeric_state
+    entity_id: !input tank
+    below: !input threshold
+
+actions:
+  - action: smartghar.display_message
+    data:
+      entity_id: !input display
+      text: "{{ name }} low: {{ states(tank) | float(0) | round(0) | int }}%"
+      icon: tank
+      priority: !input priority
+      duration: !input seconds
+      repeat: 2

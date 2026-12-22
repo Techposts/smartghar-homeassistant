@@ -21,12 +21,19 @@ from typing import Any
 
 import aiohttp
 from homeassistant.core import CALLBACK_TYPE, HomeAssistant
+from homeassistant.exceptions import ConfigEntryAuthFailed
 from homeassistant.helpers.event import async_track_time_interval
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 
-from .api import SmartGharApiError, SmartGharCannotConnect, SmartGharHubClient
+from .api import SmartGharApiError, SmartGharCannotConnect, SmartGharHubClient, SmartGharInvalidAuth
 from .confirm import async_clear_bad_host, async_raise_bad_host
-from .const import DOMAIN, PUMP_HISTORY_SCAN_INTERVAL, SCAN_INTERVAL, SWITCH_SCAN_INTERVAL
+from .const import (
+    DOMAIN,
+    PUMP_HISTORY_SCAN_INTERVAL,
+    SCAN_INTERVAL,
+    SWITCH_SCAN_INTERVAL,
+    VOICE_PRODUCTS,
+)
 from .pump_history import run_day, run_litres
 
 _LOGGER = logging.getLogger(__name__)
@@ -92,6 +99,8 @@ class SmartGharCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             )
         except SmartGharCannotConnect as err:
             raise UpdateFailed(f"Hub {self.hub_id} unreachable: {err}") from err
+        except SmartGharInvalidAuth as err:      # lap G1: the token was refused (revoked or never valid): Home Assistant starts its re-authentication
+            raise ConfigEntryAuthFailed(f"Hub {self.hub_id} refused the token") from err
         except SmartGharApiError as err:
             raise UpdateFailed(f"Hub {self.hub_id} API error: {err}") from err
         async_clear_bad_host(self.hass, self.hub_id)
@@ -124,7 +133,7 @@ class SmartGharCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         # Anything but a voice block (404 on TankSync hubs and older Auvra
         # firmware, an odd reply) just means "no voice".
         voice: dict[str, Any] = {}
-        if info.get("product") == "auvra":
+        if info.get("product") in VOICE_PRODUCTS:
             try:
                 state = await self.client.get_state()
             except (SmartGharApiError, SmartGharCannotConnect) as err:

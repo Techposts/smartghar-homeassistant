@@ -1,0 +1,148 @@
+blueprint:
+  name: SmartGhar PixelDisplay - Show any entity
+  description: >
+    Shows the state of any Home Assistant entity on the PixelDisplay: a number
+    with its unit, or a word such as ON. Pushed when the entity changes and
+    every 5 minutes. When the unit is %, the display also gets it as a level
+    (0 to 100) for a bar.
+
+    Everything shown is plain Latin letters only: a value is cut at 24
+    characters, the label at 16. When Home Assistant starts the blueprint
+    creates a card named like the card id below (once, at start or when you run the automation by hand). If the display was off
+    at that moment, run this automation once by hand.
+  domain: automation
+  source_url: https://github.com/Techposts/smartghar-homeassistant/blob/main/blueprints/automation/smartghar/display-show-entity.yaml
+  homeassistant:
+    min_version: 2024.10.0
+  input:
+    display:
+      name: Display
+      description: Any entity of your PixelDisplay, for example its Message box.
+      selector:
+        entity:
+          filter:
+            - integration: smartghar
+              domain: text
+    entity:
+      name: Entity to show
+      selector:
+        entity:
+    label:
+      name: Label (optional)
+      description: Up to 16 characters. Leave empty to use the entity's own name.
+      default: ""
+      selector:
+        text:
+    unit:
+      name: Unit (optional)
+      description: Up to 6 characters. Leave empty to use the entity's own unit.
+      default: ""
+      selector:
+        text:
+    icon:
+      name: Icon (optional)
+      description: >
+        One of the display's icon names, for example drop, bolt, home, door,
+        thermometer, sun, tank, fan. A name it does not know is refused.
+      default: ""
+      selector:
+        text:
+    template:
+      name: Card style
+      default: hero
+      selector:
+        select:
+          options:
+            - hero
+            - gauge
+            - ticker
+    slot:
+      name: Slot id
+      description: >
+        The display's data slot this fills (a to z, 0 to 9 and _, up to 16
+        characters). Change it only if two automations would share one.
+      default: anyentity
+      selector:
+        text:
+    make_card:
+      name: Create the card when Home Assistant starts
+      description: >
+        A card is the screen that shows the slot in the rotation. Turn this
+        off if you made the card yourself (the display web page or the
+        display_card service); then bind its main field to slot:<id>.
+      default: true
+      selector:
+        boolean:
+    card_id:
+      name: Card id
+      description: a to z, 0 to 9 and _, up to 15 characters.
+      default: anyentity
+      selector:
+        text:
+    card_seconds:
+      name: Seconds on the panel
+      default: 8
+      selector:
+        number:
+          min: 2
+          max: 300
+          unit_of_measurement: s
+
+mode: queued
+max: 5
+max_exceeded: silent
+
+variables:
+  entity: !input entity
+  label_in: !input label
+  unit_in: !input unit
+  raw: "{{ states(entity) }}"
+  numeric: "{{ raw | is_number }}"
+  label: "{{ ((label_in if (label_in | string) | length > 0 else (state_attr(entity, 'friendly_name') or '')) | string | regex_replace('[^ -~]', '') | trim)[:16] }}"
+  unit: "{{ ((unit_in if (unit_in | string) | length > 0 else (state_attr(entity, 'unit_of_measurement') or '')) | string | regex_replace('[^ -~]', '') | trim)[:6] }}"
+  value: >-
+    {{ (('%g' | format(raw | float(0) | round(1))) if numeric else ((raw | string) | regex_replace('[^ -~]', '') | trim))[:24] }}
+  icon: !input icon
+  make_card: !input make_card
+  card_id: !input card_id
+  slot: !input slot
+
+triggers:
+  - trigger: homeassistant
+    event: start
+    id: start
+  - trigger: state
+    entity_id: !input entity
+    id: change
+  - trigger: time_pattern
+    minutes: "/5"
+    id: refresh
+
+conditions:
+  - condition: template
+    value_template: "{{ raw not in ['unavailable', 'unknown'] and (value | string) | length > 0 }}"
+
+actions:
+  - if:
+      - condition: template
+        value_template: "{{ make_card and (trigger.platform is none or trigger.id == 'start') }}"
+    then:
+      - action: smartghar.display_card
+        continue_on_error: true
+        data:
+          entity_id: !input display
+          id: "{{ card_id }}"
+          template: !input template
+          bind:
+            main: "slot:{{ slot }}"
+          dwell: !input card_seconds
+  - action: smartghar.display_push
+    continue_on_error: true
+    data:
+      entity_id: !input display
+      slot: "{{ slot }}"
+      value: "{{ value }}"
+      unit: "{{ unit }}"
+      label: "{{ label }}"
+      icon: "{{ icon }}"
+      ttl: 900

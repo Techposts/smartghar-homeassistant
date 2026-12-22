@@ -5,6 +5,7 @@ paths and bodies are part of what the tests check.
 """
 from __future__ import annotations
 
+import re
 from collections.abc import Callable
 from typing import Any
 from unittest.mock import patch
@@ -50,6 +51,7 @@ def mock_device(
     state: dict[str, Any] | None = None,
     switches: Any = None,
     history: Any = None,
+    apps: Any = None,
 ) -> None:
     """Register the GET endpoints an Auvra answers, plus PUT/POST acks."""
     aioclient_mock.clear_requests()
@@ -76,6 +78,10 @@ def mock_device(
     aioclient_mock.post(f"{BASE}/api/set", json={"ok": True, "rejected": []})
     aioclient_mock.put(f"{BASE}/api/v1/devices/1", json={"ok": True, "rejected": []})
     aioclient_mock.post(f"{BASE}/api/v1/devices/1/command", json={"ok": True})
+    aioclient_mock.post(f"{BASE}/api/v1/push", json={"ok": True})  # PixelDisplay slots
+    if apps is not None:  # PixelDisplay app list (+ the card PUT) for the lap F1 feed and services
+        aioclient_mock.get(f"{BASE}/api/v1/apps", json=apps)
+        aioclient_mock.put(re.compile(rf"{re.escape(BASE)}/api/v1/cards/[a-z0-9_]+$"), json={"ok": True, "rev": 99})
 
 
 def calls(aioclient_mock: AiohttpClientMocker, method: str, path: str) -> list[Any]:
@@ -94,9 +100,10 @@ def setup_auvra(
     """Factory: mock the device with the given payloads and set up the entry."""
 
     async def _setup(
-        info, devices, stations=None, state=None, options=None, switches=None, history=None
+        info, devices, stations=None, state=None, options=None, switches=None, history=None,
+        apps=None,
     ) -> MockConfigEntry:
-        mock_device(aioclient_mock, info, devices, stations, state, switches, history)
+        mock_device(aioclient_mock, info, devices, stations, state, switches, history, apps)
         entry = MockConfigEntry(
             domain=DOMAIN,
             unique_id=HUB_ID,

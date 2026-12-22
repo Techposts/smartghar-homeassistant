@@ -26,17 +26,32 @@
         "data": {
           "serial_port": "Serial port or URL"
         }
+      },
+      "pair": {
+        "title": "Pair with the display",
+        "description": "The display shows a 6-digit code on its own panel for 2 minutes. If no code is showing, open the display's web page, go to Connections and press Pair another phone. Type the 6 digits here.",
+        "data": {
+          "code": "Code on the display"
+        }
       }
     },
     "error": {
       "cannot_connect": "Failed to reach the hub. Check that it's on the same network as Home Assistant and that you can ping it.",
       "invalid_token": "The local token was rejected. Re-copy it from the hub's web UI.",
       "already_configured": "This hub is already configured.",
-      "proto_mismatch": "The coordinator speaks a newer protocol — update this integration"
+      "proto_mismatch": "The coordinator speaks a newer protocol — update this integration",
+      "wrong_code": "That code is not right.",
+      "pair_locked": "Too many wrong codes. Wait a minute, then try again.",
+      "no_code": "No code is showing. Ask the display for one first.",
+      "code_expired": "That code ran out. Ask for a new one.",
+      "clients_full": "Eight devices are already paired. Remove one on the display's web page first.",
+      "pair_failed": "The display refused the pairing."
     },
     "abort": {
       "already_configured": "This hub is already configured.",
-      "missing_hub_id": "The discovered hub didn't include its ID — please update the hub firmware to 2.7.0 or newer."
+      "missing_hub_id": "The discovered hub didn't include its ID — please update the hub firmware to 2.7.0 or newer.",
+      "reauth_successful": "Paired again.",
+      "reauth_unsupported": "This hub cannot be paired again from here. Remove it and add it again."
     }
   },
   "entity": {
@@ -121,11 +136,47 @@
       },
       "pump_last_run": {
         "name": "Last pump run"
+      },
+      "display_temperature": {
+        "name": "Temperature"
+      },
+      "display_humidity": {
+        "name": "Humidity"
+      },
+      "display_illuminance": {
+        "name": "Illuminance"
+      },
+      "display_presence_nearest": {
+        "name": "Presence distance"
+      },
+      "display_status_icon": {
+        "name": "Status icon"
+      },
+      "display_push_seen": {
+        "name": "Last push (display uptime)"
+      },
+      "display_timer": {
+        "name": "Timer {app}",
+        "state": {
+          "idle": "Idle",
+          "running": "Running",
+          "paused": "Paused",
+          "done": "Done"
+        }
+      },
+      "display_counter": {
+        "name": "Counter {app}"
+      },
+      "display_score": {
+        "name": "Score {app}"
       }
     },
     "text": {
       "tank_name": {
         "name": "Name"
+      },
+      "display_message": {
+        "name": "Message"
       }
     },
     "number": {
@@ -164,6 +215,18 @@
       },
       "duck_db": {
         "name": "Music ducking depth"
+      },
+      "display_brightness": {
+        "name": "Brightness"
+      },
+      "display_dwell": {
+        "name": "Seconds per app"
+      },
+      "display_sleep_after": {
+        "name": "Panel sleep after"
+      },
+      "display_temp_offset": {
+        "name": "Temperature offset"
       }
     },
     "button": {
@@ -181,6 +244,9 @@
       },
       "voice_talk": {
         "name": "Talk"
+      },
+      "display_clear": {
+        "name": "Clear message"
       }
     },
     "binary_sensor": {
@@ -207,6 +273,27 @@
       },
       "switch_fault_dryrun": {
         "name": "Dry-run"
+      },
+      "display_fault": {
+        "name": "Fault"
+      },
+      "display_time_problem": {
+        "name": "Clock not set"
+      },
+      "display_pinned": {
+        "name": "App pinned"
+      },
+      "display_fault_data_key": {
+        "name": "Service key problem"
+      },
+      "display_fault_data_quota": {
+        "name": "Service limit reached"
+      },
+      "display_fault_data_parse": {
+        "name": "Service reply unreadable"
+      },
+      "display_fault_device_data": {
+        "name": "Device app data problem"
       }
     },
     "switch": {
@@ -236,6 +323,18 @@
       },
       "wyoming_advertise": {
         "name": "Show to stock Wyoming discovery"
+      },
+      "display_screen": {
+        "name": "Screen"
+      },
+      "display_brightness_auto": {
+        "name": "Auto brightness"
+      },
+      "display_rotate": {
+        "name": "Rotate apps"
+      },
+      "display_touch_actions": {
+        "name": "Touch controls the panel"
       }
     },
     "select": {
@@ -302,6 +401,19 @@
           "aggressive": "Aggressive",
           "relaxed": "Relaxed"
         }
+      },
+      "display_app": {
+        "name": "App"
+      },
+      "display_theme": {
+        "name": "Theme"
+      },
+      "display_touch_model": {
+        "name": "Touch behaviour",
+        "state": {
+          "apps": "Apps (an app owns the middle pad)",
+          "classic": "Classic"
+        }
       }
     },
     "event": {
@@ -314,6 +426,12 @@
             }
           }
         }
+      },
+      "display_touch": {
+        "name": "Touch"
+      },
+      "display_dial": {
+        "name": "Dial"
       }
     }
   },
@@ -325,12 +443,35 @@
         "data": {
           "voice_ready": "Voice-ready: let Assist see this device",
           "voice_satellite": "Voice assistant in this integration",
-          "water_arrival_times": "Water arrival times (for example 06:30, 18:00)"
+          "water_arrival_times": "Water arrival times (for example 06:30, 18:00)",
+          "display_feeds": "Display data feeds (one per line: slot_id = entity_id | label | unit | icon)",
+          "edit_app": "Also change the settings of one app on the display"
         },
         "data_description": {
-          "voice_satellite": "Connects to the speaker's voice assistant here, so it is one device. Unticking gives the speaker back to the stock Wyoming integration."
+          "voice_satellite": "Connects to the speaker's voice assistant here, so it is one device. Unticking gives the speaker back to the stock Wyoming integration.",
+          "display_feeds": "Home Assistant entities the display shows. Example: tank1 = sensor.tank_level | Drinking | % | water",
+          "edit_app": "Optional. The next page lists that app's settings, read from the display itself."
         }
+      },
+      "app_params": {
+        "title": "App settings: {app}",
+        "description": "These settings come from the display. Leave a box empty to use the default.\n\n{help}",
+        "data": {}
       }
+    },
+    "error": {
+      "invalid_feeds": "One or more lines are not in the form: slot_id = entity_id | label | unit | icon",
+      "param_not_a_number": "Enter a whole number.",
+      "param_out_of_range": "The number is outside the range the display allows.",
+      "param_not_allowed": "Choose one of the listed values.",
+      "param_too_long": "The text is too long for the display.",
+      "param_bad_json": "Enter valid JSON of the right kind (a list in [ ], an object in { }).",
+      "param_required": "This setting is required.",
+      "param_bad_color": "Use #rrggbb or a theme colour name.",
+      "param_too_many": "Too many entries for this setting.",
+      "app_rejected": "The display did not accept these settings.",
+      "app_save_failed": "The display could not save the settings. Try again.",
+      "cannot_connect": "Failed to reach the display."
     }
   },
   "issues": {
@@ -381,5 +522,191 @@
     "confirm_too_many": "{name} has had too many requests that need a press. Try again in a few minutes.",
     "confirm_in_progress": "{name} is already waiting for a press from an earlier request. Finish or let that one expire first.",
     "confirm_failed": "{name} did not accept the confirmation. Nothing changed. Start the request again."
+  },
+  "services": {
+    "display_message": {
+      "name": "Show a message on the display",
+      "description": "Scroll a message on a PixelDisplay. Pick any entity of the display. For plain text the display's Message text entity is enough; this service adds duration, icon, colour, repeats and priority. An urgent message interrupts any app and wakes the panel.",
+      "fields": {
+        "entity_id": {
+          "name": "Display entity",
+          "description": "Any entity of the display."
+        },
+        "text": {
+          "name": "Text",
+          "description": "Up to 95 bytes of UTF-8 (the panel's limit)."
+        },
+        "duration": {
+          "name": "Duration",
+          "description": "Seconds on the panel, 1 to 600 (default 15)."
+        },
+        "icon": {
+          "name": "Icon",
+          "description": "Built-in icon id on the display."
+        },
+        "color": {
+          "name": "Colour",
+          "description": "#rrggbb or a theme role."
+        },
+        "repeat": {
+          "name": "Repeats",
+          "description": "Scroll passes, 1 to 10."
+        },
+        "priority": {
+          "name": "Priority",
+          "description": "Urgent interrupts any app and wakes the panel."
+        }
+      }
+    },
+    "display_clear": {
+      "name": "Clear the display message",
+      "description": "Clear the message and any held app; the display goes back to its rotation.",
+      "fields": {
+        "entity_id": {
+          "name": "Display entity",
+          "description": "Any entity of the display."
+        }
+      }
+    },
+    "display_push": {
+      "name": "Push a value to a display slot",
+      "description": "Put a value into one of the display's data slots (a card bound to `slot:<id>` shows it). Without a refresh inside the TTL the display shows the value with a stale dot. Give `slot` and `value` for one slot, or `items` (up to 8, all or nothing) for several in one call. For steady feeds use the display's options (data feeds) instead of an automation.",
+      "fields": {
+        "entity_id": {
+          "name": "Display entity",
+          "description": "Any entity of the display."
+        },
+        "slot": {
+          "name": "Slot",
+          "description": "Slot id, 1 to 16 characters of a-z, 0-9 and _."
+        },
+        "value": {
+          "name": "Value"
+        },
+        "unit": {
+          "name": "Unit",
+          "description": "Up to 6 characters."
+        },
+        "label": {
+          "name": "Label",
+          "description": "Up to 16 characters."
+        },
+        "icon": {
+          "name": "Icon"
+        },
+        "ttl": {
+          "name": "Time to live",
+          "description": "Seconds before the value counts as stale (1 to 604800, default 600)."
+        },
+        "trend": {
+          "name": "Trend"
+        },
+        "delta": {
+          "name": "Change text",
+          "description": "Up to 10 characters, for example \"+0.9%\"."
+        },
+        "level": {
+          "name": "Level",
+          "description": "0 to 100, drawn as a bar or gauge by the card."
+        },
+        "series": {
+          "name": "Series",
+          "description": "A list of up to 32 numbers for a sparkline (the newest 32 are kept)."
+        },
+        "color": {
+          "name": "Colour",
+          "description": "#rrggbb or a theme role."
+        },
+        "items": {
+          "name": "Items",
+          "description": "A batch instead of slot and value: up to 8 maps, each with slot, value and any of unit, label, icon, ttl, trend, delta, level, series, color."
+        }
+      }
+    },
+    "display_card": {
+      "name": "Create or change a card on the display",
+      "description": "Make (or replace) an app of type card: a template filled from slots or fixed text. Bind a field to a slot with \"slot:<id>\" and fill that slot with display_push. The card shows in the rotation with the other apps (the display holds at most 8 cards).",
+      "fields": {
+        "entity_id": {
+          "name": "Display entity",
+          "description": "Any entity of the display."
+        },
+        "id": {
+          "name": "Card id",
+          "description": "1 to 15 characters of a-z, 0-9 and _. Same id again replaces the card."
+        },
+        "template": {
+          "name": "Template"
+        },
+        "bind": {
+          "name": "Fields",
+          "description": "Field to slot or text, for example {\"main\": \"slot:tank1\", \"label\": \"Tank\"}. The fields each template takes are in the display's own page and GET /schema."
+        },
+        "pages": {
+          "name": "Pages",
+          "description": "Up to 4 pages, each {\"bind\": {...}, \"dwell_s\": 6}, shown one after another."
+        },
+        "dwell": {
+          "name": "Seconds on the panel",
+          "description": "2 to 300 (default 8)."
+        },
+        "icon": {
+          "name": "Icon"
+        },
+        "color": {
+          "name": "Colour",
+          "description": "#rrggbb or a theme role."
+        },
+        "enabled": {
+          "name": "Show in the rotation"
+        },
+        "schedule": {
+          "name": "Hours",
+          "description": "Only show between two times, {\"from\": \"08:00\", \"to\": \"22:00\"}."
+        },
+        "rules": {
+          "name": "Rules",
+          "description": "{\"only_if_present\": true, \"alert_above\": 80, \"alert_below\": 20, \"priority\": \"urgent\"}."
+        }
+      }
+    },
+    "display_counter": {
+      "name": "Change a counter on the display",
+      "description": "Add, take away, set or reset a counter app. A pushed value does not set a counter: use this service.",
+      "fields": {
+        "entity_id": {
+          "name": "Display entity",
+          "description": "Any entity of the display."
+        },
+        "action": {
+          "name": "Action"
+        },
+        "app": {
+          "name": "Counter app id",
+          "description": "The id of the counter app on the display."
+        },
+        "value": {
+          "name": "Value",
+          "description": "For set: a whole number from -999999 to 999999."
+        }
+      }
+    },
+    "display_command": {
+      "name": "Send any command to the display",
+      "description": "The generic command: next_app, prev_app, pin, unpin, show_app, message, clear, screen_on, screen_off, play_animation, timer_start/stop/reset, stopwatch_start/stop/reset/lap, counter_inc/dec/set/reset, score_inc, score_reset, alarm_snooze, alarm_stop, sign_set. The display checks the arguments and says what is wrong.",
+      "fields": {
+        "entity_id": {
+          "name": "Display entity",
+          "description": "Any entity of the display."
+        },
+        "command": {
+          "name": "Command"
+        },
+        "params": {
+          "name": "Arguments",
+          "description": "A map of the command's arguments, for example {\"app\": \"tank\", \"seconds\": 20}."
+        }
+      }
+    }
   }
 }

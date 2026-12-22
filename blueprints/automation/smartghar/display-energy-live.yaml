@@ -1,0 +1,126 @@
+blueprint:
+  name: SmartGhar PixelDisplay - Live power
+  description: >
+    Keeps a live power reading (watts, or kW above 1000 W) on the PixelDisplay.
+    The value is pushed when the sensor changes and again every 5 minutes, so
+    the panel never shows a stale dot for a steady load.
+
+    When Home Assistant starts the blueprint creates a card named like the
+    card id below (once; it does not touch it again, so edit it freely on the
+    display page). If the display was off at that moment, run this automation
+    once by hand. Values that are not numbers are not pushed.
+  domain: automation
+  source_url: https://github.com/Techposts/smartghar-homeassistant/blob/main/blueprints/automation/smartghar/display-energy-live.yaml
+  homeassistant:
+    min_version: 2024.10.0
+  input:
+    display:
+      name: Display
+      description: Any entity of your PixelDisplay, for example its Message box.
+      selector:
+        entity:
+          filter:
+            - integration: smartghar
+              domain: text
+    power:
+      name: Power sensor
+      description: A sensor in W or kW.
+      selector:
+        entity:
+          filter:
+            - domain: sensor
+              device_class: power
+    label:
+      name: Label
+      description: Latin letters only, up to 16 characters.
+      default: POWER
+      selector:
+        text:
+    slot:
+      name: Slot id
+      description: >
+        The display's data slot this fills (a to z, 0 to 9 and _, up to 16
+        characters). Change it only if two automations would share one.
+      default: energy
+      selector:
+        text:
+    make_card:
+      name: Create the card when Home Assistant starts
+      description: >
+        A card is the screen that shows the slot in the rotation. Turn this
+        off if you made the card yourself (the display web page or the
+        display_card service); then bind its main field to slot:<id>.
+      default: true
+      selector:
+        boolean:
+    card_id:
+      name: Card id
+      description: a to z, 0 to 9 and _, up to 15 characters.
+      default: energy
+      selector:
+        text:
+    card_seconds:
+      name: Seconds on the panel
+      default: 8
+      selector:
+        number:
+          min: 2
+          max: 300
+          unit_of_measurement: s
+
+mode: queued
+max: 5
+max_exceeded: silent
+
+variables:
+  power: !input power
+  label_in: !input label
+  label: "{{ ((label_in | string) | regex_replace('[^ -~]', '') | trim)[:16] }}"
+  unit_in: "{{ state_attr(power, 'unit_of_measurement') }}"
+  watts: "{{ states(power) | float(0) * (1000 if unit_in == 'kW' else 1) }}"
+  show_kw: "{{ watts | abs >= 1000 }}"
+  value: "{{ ((watts / 1000) | round(2)) if show_kw else (watts | round(0) | int) }}"
+  unit: "{{ 'kW' if show_kw else 'W' }}"
+  make_card: !input make_card
+  card_id: !input card_id
+  slot: !input slot
+
+triggers:
+  - trigger: homeassistant
+    event: start
+    id: start
+  - trigger: state
+    entity_id: !input power
+    id: change
+  - trigger: time_pattern
+    minutes: "/5"
+    id: refresh
+
+conditions:
+  - condition: template
+    value_template: "{{ states(power) | is_number }}"
+
+actions:
+  - if:
+      - condition: template
+        value_template: "{{ make_card and (trigger.platform is none or trigger.id == 'start') }}"
+    then:
+      - action: smartghar.display_card
+        continue_on_error: true
+        data:
+          entity_id: !input display
+          id: "{{ card_id }}"
+          template: hero
+          bind:
+            main: "slot:{{ slot }}"
+          dwell: !input card_seconds
+  - action: smartghar.display_push
+    continue_on_error: true
+    data:
+      entity_id: !input display
+      slot: "{{ slot }}"
+      value: "{{ value }}"
+      unit: "{{ unit }}"
+      label: "{{ label }}"
+      icon: bolt
+      ttl: 900
