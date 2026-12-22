@@ -4,9 +4,9 @@
 
 [![hacs_badge](https://img.shields.io/badge/HACS-Custom-orange.svg)](https://github.com/hacs/integration)
 [![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
-[![Version](https://img.shields.io/badge/version-0.8.0-blue.svg)](CHANGELOG.md)
+[![Version](https://img.shields.io/badge/version-0.15.0-blue.svg)](CHANGELOG.md)
 
-Local-first Home Assistant integration for the [SmartGhar](https://smartghar.org) IoT product family — **TankSync** (water-tank monitoring), **[AmbiSense](https://github.com/Techposts/AmbiSense)** (radar presence + LED follow-me lighting) and **Auvra** (Wi-Fi speaker streamer), with **PowerSync** (energy), **RidgeSync** (fingerprint locks), and other products on the roadmap. One integration, every Techposts device on your network auto-discovers.
+Local-first Home Assistant integration for the [SmartGhar](https://smartghar.org) IoT product family — **TankSync** (water-tank monitoring), **[AmbiSense](https://github.com/Techposts/AmbiSense)** (radar presence + LED follow-me lighting) **Auvra** (Wi-Fi speaker streamer), **DotSync** (64x32 LED smart display) and **PlaySync** (LED light bar and party games; Arcade and Lite), with **PowerSync** (energy), **RidgeSync** (fingerprint locks), and other products on the roadmap. One integration, every Techposts device on your network auto-discovers.
 
 > **📚 [Read the Wiki →](https://github.com/Techposts/smartghar-homeassistant/wiki)** — full documentation lives there: installation, entities reference, Energy dashboard setup, multi-hub guides, troubleshooting, FAQ.
 
@@ -45,7 +45,16 @@ Needs Home Assistant 2026.3 or newer.
 
 For details + troubleshooting, see the **[Installation page in the wiki →](https://github.com/Techposts/smartghar-homeassistant/wiki/Installation)**.
 
-## Status (v0.8.0)
+## Supported devices (v0.15.0)
+
+| Device | Kind | State |
+|---|---|---|
+| TankSync hub, tanks, Pump Switch | `tank`, `switch` | in use |
+| AmbiSense | `presence` | in use |
+| Auvra speaker, with voice | `speaker` | in use |
+| DotSync (64x32 LED display) | `display` | unverified on hardware |
+| PlaySync Arcade and Lite (LED bar, games) | `bar` | unverified on hardware |
+
 
 ### TankSync
 - Real-time push via WebSocket against hub firmware **rx-v2.7.0+**
@@ -91,6 +100,15 @@ settings of any app generated from the display's own `GET /schema`. Eight ready-
 calendar event, now playing, show any entity); see the README in that folder. Hindi names are an unreviewed draft. No
 display firmware has run against this integration yet: `custom_components/smartghar/DISPLAY_SUPPORT.md` lists what the
 tests cover and what is untested.
+
+### PlaySync (LED light bar and party games, unverified on hardware)
+
+Arcade (buttons) and Lite (pod) are one device kind, found by the same discovery as the others. Entities: a **light**
+(on/off, brightness, colour, effects), **Level** (0-100 gauge), **Mode** (Light, Level, Status bar, Game, Off), **Buzzer**,
+a **Game** event (started, over with winner and score, six, wicket) and a **Players** sensor. Services
+`smartghar.bar_alert`, `smartghar.bar_zone`, `smartghar.bar_timer`. Home Assistant never starts a game; it sees that one
+runs and its events. Written to the contract in `docs/protocol/v1.md` (section `bar`); no PlaySync firmware has run
+against this integration yet.
 
 ### Actions that need a press on the speaker
 

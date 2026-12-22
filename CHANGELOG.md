@@ -2,9 +2,23 @@
 
 All notable changes to the SmartGhar Home Assistant integration. Versions follow [SemVer](https://semver.org).
 
-## Unreleased - DotSync (unverified on hardware)
+## v0.15.0 — PlaySync, DotSync, Auvra voice, pump history, new icon
+
+DotSync and PlaySync are written to their device contracts and have **not run on real hardware yet** (no firmware exists
+for either): treat both as unverified. Everything is additive; no existing entity id or unique id changes.
 
 ### Added
+
+- **PlaySync (Arcade and Lite), unverified on hardware.** The LED light bar with party games: one device kind `bar`
+  (`product=playsync`, standalone, found by the same `_smartghar._tcp` discovery as every other device). It adds the
+  integration's first **light** platform (on/off, brightness, RGB colour, the effects Rainbow, Comet, Diya, Aurora, Sparkle,
+  Breathe), a **Level** number (0-100, any gauge), a **Mode** select (Light, Level, Status bar, Game, Off; Game is shown but
+  cannot be started from Home Assistant), a **Buzzer** select (Off, Low, Normal), a **Game** event entity (game started,
+  game over with game, winner and score, six, wicket) and a **Players** sensor. Services `smartghar.bar_alert` (pattern,
+  colour, repeat, sound, urgent), `smartghar.bar_zone` (zone 1-4, value, colour) and `smartghar.bar_timer` (seconds). Every
+  entity and service is gated on the capabilities the bar lists and reads unavailable while the bar is offline; a refused
+  write or command is an error that says why. The device model reads "PlaySync Arcade" or "PlaySync Lite" from what the
+  device reports. The contract is in `docs/protocol/v1.md` (section `bar`). English and Hindi (Hindi unreviewed).
 
 - **DotSync (HUB75 64x32 smart display)**: capability-gated brightness, auto brightness, screen, app, rotation,
   theme, message, clear, presence, temperature, humidity, illuminance, fault and status entities, plus touch and dial
@@ -29,16 +43,6 @@ All notable changes to the SmartGhar Home Assistant integration. Versions follow
   - Hindi (`hi`) names for the new entities, the six display services and the new options: an unreviewed draft
     (`translations/HI_DRAFT.md`). The display services now have their names and field texts in `strings.json`.
 
-### Fixed
-
-- `services.yaml` could not be read by Home Assistant's YAML loader (four descriptions with an unquoted colon, from lap
-  F1), so no service description would have loaded. Quoted, and a test now loads the file with Home Assistant's own loader.
-- `display_logic.message_command` docstring said 160 bytes; the limit is 95.
-
-## v0.14.0 — Pump history and time rules
-
-### Added
-
 - **Pump history sensors** on each Smart Switch, for hubs whose firmware has pump history (older hubs simply do not get
   them): Pump energy today (kWh, works in the Energy dashboard), Pump runtime today (minutes), Pump starts today,
   Water pumped today (litres, only when the tank's capacity is known), Dry-run stops over the last 7 days, and Last pump
@@ -49,10 +53,6 @@ All notable changes to the SmartGhar Home Assistant integration. Versions follow
   "allowed hours ended".
 - The history is read once a minute, in one request shared by all the sensors, and only when a switch is paired.
 - Hindi names for the new sensors.
-
-## Unreleased — Auvra voice on the same device, voice-ready
-
-### Added
 
 - **Press to confirm on the Auvra.** HA now handles the speaker's "hold the dial" requests (HTTP 202) instead of reading
   them as success. A write such as voice on, unmute, Wi-Fi or Away changes raises a notification naming the speaker and
@@ -81,6 +81,23 @@ All notable changes to the SmartGhar Home Assistant integration. Versions follow
   "today at 2:30 PM", so a voice assistant does not read UTC) and an optional **Next water arrival** from times typed
   in Options.
 - `translations/hi.json` for the new entities and options.
+
+### Changed
+
+- **The display product is now called DotSync** everywhere you see a name (entities, services, blueprints, device model,
+  documents). Nothing under the hood changed: entity ids, unique ids and service names stay as they were, so existing
+  automations and dashboards keep working.
+- DotSync pairing: a display that asks for it shows a 6-digit code on its panel; the setup form asks for it, and Home
+  Assistant asks again if the token is later refused.
+- **New icon.** Home Assistant, the README and the catalog show the SmartGhar chaukhat (door frame) mark, the same as the
+  website and the shop.
+
+### Fixed
+
+- **Auvra voice:** the stock Wyoming entry now follows the unit to a new IP address instead of staying on the old one.
+- `services.yaml` could not be read by Home Assistant's YAML loader (four descriptions with an unquoted colon, from lap
+  F1), so no service description would have loaded. Quoted, and a test now loads the file with Home Assistant's own loader.
+- `display_logic.message_command` docstring said 160 bytes; the limit is 95.
 
 ## v0.13.2 — one-tap install
 

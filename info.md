@@ -2,7 +2,7 @@
 
 # SmartGhar
 
-Local-first Home Assistant integration for the SmartGhar IoT product family — TankSync (water tanks), PowerSync (energy, coming soon), and accessories that pair with the SmartGhar Hub.
+Local-first Home Assistant integration for the SmartGhar IoT product family — TankSync (water tanks), AmbiSense, Auvra (speaker with voice), DotSync (LED display) and PlaySync (LED light bar and games; DotSync and PlaySync are unverified on hardware), PowerSync (energy, coming soon), and accessories that pair with the SmartGhar Hub.
 
 ## Highlights
 

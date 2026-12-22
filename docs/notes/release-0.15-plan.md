@@ -15,7 +15,7 @@ Test env: `/Volumes/EVM500/.hf-work/venvs/ha-test/bin/python -m pytest -q -p no:
 | 2 | Icon everywhere | DONE: assets/icon.png, icon@2x.png match brand/ byte for byte; assets/icon.svg is the chaukhat mark (c903c96); README and info.md use assets/icon.png. No change needed |
 | 3 | DotSync rename (user-facing only) | DONE: 319 tests, ruff clean |
 | 4 | PlaySync (kind "bar", product "playsync") | DONE: light, number, select x2, event, sensor, 3 services, protocol section, 369 tests, ruff clean. Wire format invented where the brief is silent: see protocol bar section |
-| 5 | Version 0.15.0, one CHANGELOG entry for the release, README device table | todo |
+| 5 | Version 0.15.0, one CHANGELOG entry, README device table | DONE: 369 tests, ruff clean |
 | 6 | Independent robustness review (voice first, then entity presentation, availability, reconnect, reauth, unload) -> `docs/notes/release-0.15-review.md`; fix only confirmed findings | todo |
 
 ## PlaySync contract (source: `/Volumes/SP_SSD 1TB/IoT Smart Home Devices/02-products/px1-light-game/firmware/HA-AND-APP-BRIEF.md`
