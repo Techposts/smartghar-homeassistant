@@ -11,6 +11,7 @@ from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import EntityCategory
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.device_registry import DeviceInfo
+from homeassistant.helpers.dispatcher import async_dispatcher_connect
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
@@ -35,6 +36,7 @@ from .display_logic import (
     pinned_app,
 )
 from .serial_entity import SmartGharSerialNodeEntity, async_add_serial_nodes
+from .voice_logic import voice_link_signal, voice_supported
 
 # Smart Switch fault bits (matches sw_fault in hub firmware): (key, bit, icon).
 SWITCH_FAULTS: tuple[tuple[str, int, str], ...] = (
@@ -83,6 +85,9 @@ async def async_setup_entry(
     for device_id in display_ids_with(coordinator, CAP_DISPLAY, state_key="fault"):
         for code in PROVIDER_FAULTS:
             entities.append(SmartGharDisplayProviderFault(coordinator, device_id, code))
+    # Auvra: is Home Assistant's voice connection to the unit up (0.15 review V3).
+    if voice_supported(coordinator.voice):
+        entities.append(SmartGharVoiceLink(coordinator))
     # Smart Switch fault sensors — one PROBLEM binary sensor per fault bit.
     for sw in coordinator.switches:
         if "address" not in sw:
@@ -126,6 +131,46 @@ class SmartGharHubOtaAvailable(
             "available": ota.get("available"),
             "channel": ota.get("channel"),
         }
+
+
+class SmartGharVoiceLink(CoordinatorEntity[SmartGharCoordinator], BinarySensorEntity):
+    """Voice link: the Wyoming connection between Home Assistant and the Auvra.
+
+    While this integration's Assist satellite runs, it is that satellite's own
+    connection (pushed the moment it changes). Otherwise (satellite option off,
+    or a stock Wyoming entry drives the unit) it is the unit's own report,
+    `voice.ha_connected`, from the poll.
+    """
+
+    _attr_has_entity_name = True
+    _attr_translation_key = "voice_link"
+    _attr_device_class = BinarySensorDeviceClass.CONNECTIVITY
+    _attr_entity_category = EntityCategory.DIAGNOSTIC
+
+    def __init__(self, coordinator: SmartGharCoordinator) -> None:
+        super().__init__(coordinator)
+        self._attr_unique_id = f"smartghar_{coordinator.hub_id}_voice_link"
+
+    @property
+    def device_info(self) -> DeviceInfo:
+        return hub_device_info(self.coordinator)
+
+    async def async_added_to_hass(self) -> None:
+        await super().async_added_to_hass()
+        self.async_on_remove(
+            async_dispatcher_connect(
+                self.hass,
+                voice_link_signal(self.coordinator.hub_id),
+                self.async_write_ha_state,
+            )
+        )
+
+    @property
+    def is_on(self) -> bool:
+        link = self.coordinator.voice_link
+        if link is not None:
+            return link
+        return bool(self.coordinator.voice.get("ha_connected"))
 
 
 class SmartGharPresenceOccupancy(

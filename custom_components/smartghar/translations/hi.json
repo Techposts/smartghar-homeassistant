@@ -199,6 +199,9 @@
       }
     },
     "binary_sensor": {
+      "voice_link": {
+        "name": "वॉइस लिंक"
+      },
       "display_fault": {
         "name": "खराबी"
       },

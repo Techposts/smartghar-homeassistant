@@ -156,3 +156,114 @@ async def test_unload_sends_pause_before_closing(hass, setup_auvra, socket_enabl
     server.close()
     assert "pause-satellite" in seen
     assert seen[-1] == "pause-satellite"
+
+
+# --------------------------------------------------- V3: availability + Voice link
+
+_NOW = "custom_components.smartghar.assist_satellite._now"
+
+
+def _sat_state(hass, sat):
+    return hass.states.get(sat.entity_id).state
+
+
+async def test_satellite_unavailable_when_the_voice_link_stays_down(hass, setup_auvra):
+    """V3: HTTP up but the voice port refused: idle during the grace period, then unavailable."""
+    import time
+
+    await setup_auvra(V12_INFO, v12_devices(), state=_state())
+    sat = _satellite(hass)
+    assert _sat_state(hass, sat) == "idle"  # start-up grace
+    with patch(_NOW, return_value=time.monotonic() + 120):
+        sat.async_write_ha_state()
+        assert _sat_state(hass, sat) == "unavailable"
+
+
+async def test_brief_reconnect_does_not_flap(hass, setup_auvra):
+    """V3: connected, a drop, back within the grace period: the entity never goes unavailable."""
+    import time
+
+    await setup_auvra(V12_INFO, v12_devices(), state=_state())
+    sat = _satellite(hass)
+    seen: list[str] = []
+    hass.bus.async_listen(
+        "state_changed",
+        lambda ev: ev.data["entity_id"] == sat.entity_id and seen.append(ev.data["new_state"].state),
+    )
+    base = time.monotonic() + 120  # well past the start-up grace
+    with patch(_NOW, return_value=base):
+        sat._set_link(True)
+    with patch(_NOW, return_value=base + 1):
+        sat._set_link(False)
+    with patch(_NOW, return_value=base + 15):
+        sat.async_write_ha_state()
+        sat._set_link(True)
+    await hass.async_block_till_done()
+    assert "unavailable" not in seen
+    with patch(_NOW, return_value=base + 20):
+        sat._set_link(False)
+    with patch(_NOW, return_value=base + 200):
+        sat.async_write_ha_state()
+        await hass.async_block_till_done()
+    assert _sat_state(hass, sat) == "unavailable"
+
+
+async def test_voice_link_sensor_follows_the_satellite(hass, setup_auvra):
+    from homeassistant.helpers import entity_registry as er
+
+    from custom_components.smartghar.const import DOMAIN
+
+    await setup_auvra(V12_INFO, v12_devices(), state=_state())
+    reg = er.async_get(hass)
+    eid = reg.async_get_entity_id("binary_sensor", DOMAIN, "smartghar_auvra_b81f3fd80848_voice_link")
+    assert eid
+    ent = reg.async_get(eid)
+    assert ent.entity_category == "diagnostic"
+    st = hass.states.get(eid)
+    assert st.attributes["device_class"] == "connectivity"
+    assert st.attributes["friendly_name"].endswith("Voice link")
+    assert st.state == "off"
+    sat = _satellite(hass)
+    assert ent.device_id == sat.registry_entry.device_id
+    sat._set_link(True)
+    await hass.async_block_till_done()
+    assert hass.states.get(eid).state == "on"
+    sat._set_link(False)
+    await hass.async_block_till_done()
+    assert hass.states.get(eid).state == "off"
+
+
+async def test_voice_link_sensor_uses_the_unit_when_no_satellite_runs(hass, setup_auvra):
+    """Satellite option off (a stock Wyoming client drives the unit): the unit's own flag."""
+    await setup_auvra(
+        V12_INFO, v12_devices(), state=_state(ha_connected=True), options={"voice_satellite": False}
+    )
+    from homeassistant.helpers import entity_registry as er
+
+    from custom_components.smartghar.const import DOMAIN
+
+    eid = er.async_get(hass).async_get_entity_id(
+        "binary_sensor", DOMAIN, "smartghar_auvra_b81f3fd80848_voice_link"
+    )
+    assert hass.states.get(eid).state == "on"
+
+
+async def test_no_voice_link_sensor_without_voice(hass, setup_auvra):
+    from homeassistant.helpers import entity_registry as er
+
+    from custom_components.smartghar.const import DOMAIN
+
+    await setup_auvra(V12_INFO, v12_devices())
+    assert er.async_get(hass).async_get_entity_id(
+        "binary_sensor", DOMAIN, "smartghar_auvra_b81f3fd80848_voice_link"
+    ) is None
+
+
+def test_voice_link_is_named_in_english_and_hindi():
+    import json
+    from pathlib import Path
+
+    root = Path(__file__).parents[1] / "custom_components" / "smartghar"
+    for f in ("strings.json", "translations/en.json", "translations/hi.json"):
+        names = json.loads((root / f).read_text())["entity"]["binary_sensor"]
+        assert names["voice_link"]["name"], f

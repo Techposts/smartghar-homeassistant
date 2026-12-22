@@ -66,6 +66,9 @@ class SmartGharCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         )
         self.client = client
         self.hub_id = hub_id
+        # The Assist satellite's Wyoming link to this unit (0.15 review V3): True
+        # or False while the satellite runs, None while it does not.
+        self.voice_link: bool | None = None
         # Press-to-confirm (confirm.py): one prompt at a time, and the times of
         # recent 429 too_many answers (a repair issue at three in ten minutes).
         self.confirm_lock = asyncio.Lock()

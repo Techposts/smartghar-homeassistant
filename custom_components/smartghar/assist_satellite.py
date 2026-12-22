@@ -44,7 +44,10 @@ from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
-from homeassistant.helpers.dispatcher import async_dispatcher_connect
+from homeassistant.helpers.dispatcher import (
+    async_dispatcher_connect,
+    async_dispatcher_send,
+)
 from homeassistant.helpers.entity import EntityPlatformState
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
@@ -67,7 +70,7 @@ from wyoming.wake import Detect, Detection
 from .const import DOMAIN
 from .coordinator import SmartGharCoordinator
 from .device_info import hub_device_info
-from .voice_logic import voice_port, voice_supported
+from .voice_logic import voice_link_signal, voice_port, voice_supported
 from .voice_migration import async_sync_stock_wyoming
 from .voice_options import voice_satellite_enabled
 
@@ -84,6 +87,13 @@ _PING_SEND_DELAY: Final = 2
 _TTS_SAMPLE_RATE: Final = 22050
 _AUDIO_CHUNK_BYTES: Final = 2048  # 1024 samples
 _TTS_TIMEOUT_EXTRA: Final = 1.0
+# How long the satellite stays available with its Wyoming link down: covers the
+# first connect and one reconnect (10 s wait + 3 s restart) without a flap.
+_LINK_GRACE_SECONDS: Final = 30
+
+
+def _now() -> float:
+    return time.monotonic()
 
 # Wyoming stage -> Assist stage
 _STAGES: dict[PipelineStage, assist_pipeline.PipelineStage] = {
@@ -141,6 +151,11 @@ class SmartGharAssistSatellite(
         self.is_running = False
         self._run_task: asyncio.Task | None = None
         self._conflict = False
+        # Wyoming link (0.15 review V3): up once RunSatellite is written. While
+        # down, the entity stays available for a grace period from start-up or
+        # from the drop, so a quick reconnect does not flap it.
+        self._connected = False
+        self._link_down_since: float | None = _now()
 
         self._client: AsyncTcpClient | None = None
         self._chunk_converter = AudioChunkConverter(rate=16000, width=2, channels=1)
@@ -178,7 +193,32 @@ class SmartGharAssistSatellite(
             super().available
             and not self._conflict
             and bool(voice.get("enabled"))
+            and self._link_ok()
         )
+
+    def _link_ok(self) -> bool:
+        if self._connected:
+            return True
+        down = self._link_down_since
+        return down is not None and _now() - down < _LINK_GRACE_SECONDS
+
+    @callback
+    def _set_link(self, up: bool | None) -> None:
+        """Record the Wyoming link (None: the satellite is not running)."""
+        if up:
+            self._link_down_since = None
+        elif self._connected or self._link_down_since is None:
+            self._link_down_since = _now()
+        self._connected = bool(up)
+        if self.coordinator.voice_link != up:
+            self.coordinator.voice_link = up
+            async_dispatcher_send(self.hass, voice_link_signal(self.coordinator.hub_id))
+        self._write_state()
+
+    @callback
+    def _write_state(self) -> None:
+        if self.hass is not None and self._platform_state is EntityPlatformState.ADDED:
+            self.async_write_ha_state()
 
     @property
     def _host(self) -> str:
@@ -224,11 +264,14 @@ class SmartGharAssistSatellite(
         )
         self._sync_conflict()
         if not self._conflict:
+            self.coordinator.voice_link = False
             self.start_satellite()
 
     async def async_will_remove_from_hass(self) -> None:
         await super().async_will_remove_from_hass()
         self.stop_satellite()
+        self.coordinator.voice_link = None
+        async_dispatcher_send(self.hass, voice_link_signal(self.coordinator.hub_id))
 
     @callback
     def _handle_coordinator_update(self) -> None:
@@ -254,8 +297,11 @@ class SmartGharAssistSatellite(
                 "paused until it is removed (see Repairs)", self._host,
             )
             self.stop_satellite()
+            self._set_link(None)
         elif was and not conflict and self.hass is not None and self.entity_id:
             _LOGGER.info("Stock Wyoming entry gone; starting the satellite")
+            self._link_down_since = _now()
+            self._set_link(False)
             self.start_satellite()
 
     @callback
@@ -527,6 +573,7 @@ class SmartGharAssistSatellite(
                 break
             except (ConnectionError, OSError):
                 self._client = None
+                self._write_state()  # re-check availability once the grace has run out
                 await self.on_reconnect()
 
         if self._client is None or not self.is_running:
@@ -534,6 +581,7 @@ class SmartGharAssistSatellite(
 
         _LOGGER.debug("Connected to satellite")
         await self._client.write_event(RunSatellite().event())
+        self._set_link(True)
         while self.is_running:
             await self._run_pipeline_loop()
 
@@ -696,6 +744,11 @@ class SmartGharAssistSatellite(
         if self._client is None:
             return
         client, self._client = self._client, None
+        if self._connected:
+            if self.is_running:
+                self._set_link(False)
+            else:  # stopped: the stop path already published "not running"
+                self._connected = False
         with contextlib.suppress(ConnectionError, OSError):
             await client.disconnect()
 

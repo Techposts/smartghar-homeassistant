@@ -212,3 +212,8 @@ def day_start(now: datetime) -> datetime:
 def week_start(now: datetime) -> datetime:
     """Local midnight of the Monday of `now`'s week."""
     return day_start(now) - timedelta(days=now.weekday())
+
+
+def voice_link_signal(hub_id: str) -> str:
+    """Sent when the Assist satellite's Wyoming link goes up or down (Voice link sensor)."""
+    return f"smartghar_voice_link_{hub_id}"

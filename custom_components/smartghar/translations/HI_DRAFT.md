@@ -10,3 +10,5 @@ command names, colour codes and placeholders such as `{app}` and `{help}` are de
 Anything missing from `hi.json` falls back to English (`en.json` is identical to `strings.json`).
 `tests/test_translations_display.py` checks that every `hi` key exists in `en`, that placeholders and `code` spans
 survive, and that every display translation key used in the code has a Hindi name.
+
+0.15 adds "वॉइस लिंक" (Voice link, the Auvra's diagnostic connectivity sensor); also unreviewed.

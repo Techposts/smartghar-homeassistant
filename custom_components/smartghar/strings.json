@@ -256,6 +256,9 @@
       }
     },
     "binary_sensor": {
+      "voice_link": {
+        "name": "Voice link"
+      },
       "ota_available": {
         "name": "Firmware update available"
       },
