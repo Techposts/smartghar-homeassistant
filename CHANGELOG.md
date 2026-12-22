@@ -2,6 +2,53 @@
 
 All notable changes to the SmartGhar Home Assistant integration. Versions follow [SemVer](https://semver.org).
 
+## v0.14.0 — Pump history and time rules
+
+### Added
+
+- **Pump history sensors** on each Smart Switch, for hubs whose firmware has pump history (older hubs simply do not get
+  them): Pump energy today (kWh, works in the Energy dashboard), Pump runtime today (minutes), Pump starts today,
+  Water pumped today (litres, only when the tank's capacity is known), Dry-run stops over the last 7 days, and Last pump
+  run (end time, with attributes for how long, kWh, how it started, why it stopped, tank level before and after, and
+  litres). The totals go back to zero at the hub's midnight.
+- **Time rules on the pump switch.** The pump switch shows in_allowed_hours, next_auto_start, next_topup, time_wait and
+  time_rules_paused as attributes when the hub sends them. A run that ended because the allowed hours ended now reads
+  "allowed hours ended".
+- The history is read once a minute, in one request shared by all the sensors, and only when a switch is paired.
+- Hindi names for the new sensors.
+
+## Unreleased — Auvra voice on the same device, voice-ready
+
+### Added
+
+- **Press to confirm on the Auvra.** HA now handles the speaker's "hold the dial" requests (HTTP 202) instead of reading
+  them as success. A write such as voice on, unmute, Wi-Fi or Away changes raises a notification naming the speaker and
+  the action, waits for the press, then sends the same request again with the confirmation; a refusal, expiry or too
+  many requests ends the call with a clear message and a retry time. No automatic retries, and entities show only the
+  state the speaker reports. Repairs: "refused the address" (the unit answered 421 for the host HA uses) and "keeps
+  refusing requests that need a press" (3 refusals in 10 minutes, for example an automation that triggers them).
+  Press-class actions need a person at the speaker, so they do not suit unattended automations. English and Hindi.
+- **Assist satellite on the Auvra device.** For an Auvra that reports a microphone (`/api/state` `voice.mic`), the
+  integration is the Wyoming client (adapted from HA core's Wyoming integration, Apache-2.0, see `NOTICE`): one device
+  holds the media player, the satellite, the pipeline and finished-speaking selects, and the voice settings. Timer
+  events are forwarded to the unit. Mute is the unit's own microphone mute. Needs `wyoming==1.10.2`.
+- **Voice settings**: switches Voice assistant, Microphone mute, Listening tone, Echo cancellation (when the firmware
+  has it), Show to stock Wyoming discovery; selects Follow-up, Wake word sensitivity, Listening tone style; number
+  Music ducking depth; button Talk (push to talk). Read from `/api/state`, written with `/api/set`.
+- **Wake word select.** Choose which wake word the unit listens for (for example Hey Jarvis or Hey Auvra). The options
+  come from `voice.wake_words` in `/api/state`, so the list follows the firmware; no select on firmware without it.
+- **One device, no auto-delete**: the unit's `wyoming_advertise` is turned off so the stock Wyoming integration stops
+  discovering it. If a stock entry already drives the unit, the satellite waits and a Repairs issue offers to remove
+  that entry, only after confirmation. Removing the integration or unticking the option turns advertising back on.
+- **Voice-ready option** (Options, default on): exposes a curated set to Assist with spoken names (English and Hindi):
+  tank level and volume, water used today and this week, last fill, the pump, and the Auvra media player ("speaker",
+  "Auvra"). Mute, voice on/off and Talk are explicitly kept away from Assist. A ledger makes unticking restore the
+  previous exposure and remove only our aliases.
+- TankSync sensors **Water used today**, **Water used this week**, **Last filled** (a local-time phrase such as
+  "today at 2:30 PM", so a voice assistant does not read UTC) and an optional **Next water arrival** from times typed
+  in Options.
+- `translations/hi.json` for the new entities and options.
+
 ## v0.13.2 — one-tap install
 
 ### Changed
@@ -54,17 +101,17 @@ When the capabilities change (firmware update, a feature turned off), the entry 
 
 ## v0.12.0 — Auvra speaker (media_player, max volume, speaker offset, night mode)
 
-First audio product on the integration: the SmartGhar **Auvra** AirPlay 2 streamer. Auvra advertises `product=auvra`, schema 1.1, `topology=standalone`, and one device of the new kind `speaker` (id 1), so every entity below lands on the single "Auvra" device card together with the hub-level entities every SmartGhar hub already gets (uptime, Wi-Fi signal, firmware version, OTA `update` entity, identify, reboot, LED brightness). Requires Auvra firmware **0.8.1+**.
+First audio product on the integration: the SmartGhar **Auvra** Wi-Fi speaker streamer. Auvra advertises `product=auvra`, schema 1.1, `topology=standalone`, and one device of the new kind `speaker` (id 1), so every entity below lands on the single "Auvra" device card together with the hub-level entities every SmartGhar hub already gets (uptime, Wi-Fi signal, firmware version, OTA `update` entity, identify, reboot, LED brightness). Requires Auvra firmware **0.8.1+**.
 
 ### Added
 
 - **`media_player.<name>`** — new `media_player` platform. Takes the device name (no entity name of its own), device class `speaker`.
-  - State: `standby` (display off, still reachable), `idle` (no AirPlay sender), `playing`, `paused`, `buffering` (stall while playing).
-  - Features: play / pause / stop / next / previous (relayed to the connected AirPlay sender; a no-op when nothing is connected), volume set / step (5 %) / mute, turn off (standby) / turn on (wake).
+  - State: `standby` (display off, still reachable), `idle` (no phone connected), `playing`, `paused`, `buffering` (stall while playing).
+  - Features: play / pause / stop / next / previous (relayed to the connected phone; a no-op when nothing is connected), volume set / step (5 %) / mute, turn off (standby) / turn on (wake).
   - Now playing: title, artist, album, position + duration, `app_name` = connected sender, album artwork proxied through HA (`/api/art.jpg`, cache-busted by the firmware's `art_rev`).
   - Attributes: `sender`, `stall`, `art_rev`.
 - **`number.<name>_max_volume`** (CONFIG) — volume ceiling, 50–100 %.
-- **`number.<name>_speaker_offset`** (CONFIG) — AirPlay sync trim, −250…+250 ms in 5 ms steps.
+- **`number.<name>_speaker_offset`** (CONFIG) — sync trim, −250…+250 ms in 5 ms steps.
 - **`switch.<name>_night_mode`** (CONFIG) — the speaker's night mode.
 - `hub_model_for_product("auvra")` → model "Auvra" in the device registry.
 - `api.py`: `device_command(device_id, cmd)` → `POST /api/v1/devices/<id>/command {"cmd": …}`. Volume, mute and the config knobs reuse the existing flat `PUT /api/v1/devices/<id>` (`update_device`).

@@ -18,12 +18,14 @@ from homeassistant.components.media_player import (
     ATTR_MEDIA_EXTRA,
     ATTR_SOUND_MODE,
     ATTR_SOUND_MODE_LIST,
-    DOMAIN as MP_DOMAIN,
     SERVICE_BROWSE_MEDIA,
     SERVICE_PLAY_MEDIA,
     SERVICE_SELECT_SOUND_MODE,
     SERVICE_SELECT_SOURCE,
     MediaPlayerEntityFeature,
+)
+from homeassistant.components.media_player import (
+    DOMAIN as MP_DOMAIN,
 )
 from homeassistant.components.media_source import PlayMedia
 from homeassistant.const import ATTR_ENTITY_ID, ATTR_SUPPORTED_FEATURES
@@ -124,7 +126,7 @@ async def test_v12_features_sources_sound_modes(hass, setup_auvra) -> None:
     ):
         assert features & flag, flag
     assert features & SPEAKER_FEATURES == SPEAKER_FEATURES
-    assert state.attributes[ATTR_INPUT_SOURCE_LIST] == ["AirPlay", "Radio"]
+    assert state.attributes[ATTR_INPUT_SOURCE_LIST] == ["Phone", "Radio"]
     assert ATTR_INPUT_SOURCE not in state.attributes  # idle
     assert state.attributes[ATTR_SOUND_MODE] == "Flat"
     assert state.attributes[ATTR_SOUND_MODE_LIST] == [
@@ -377,7 +379,7 @@ async def test_url_playing_state(hass, setup_auvra) -> None:
     assert state.attributes["app_name"] == "URL"
     assert "media_channel" not in state.attributes
     assert "entity_picture" not in state.attributes
-    # Shown although not selectable: source_list stays ["AirPlay", "Radio"].
+    # Shown although not selectable: source_list stays ["Phone", "Radio"].
     assert state.attributes[ATTR_INPUT_SOURCE] == "URL"
 
 
@@ -509,7 +511,7 @@ async def test_logo_ignored_outside_radio_and_airplay_art_kept(hass, setup_auvra
 
     await setup_auvra(
         V12_INFO,
-        v12_devices(source="airplay", playing=True, active=True, sender="Mac", art_rev=5,
+        v12_devices(source="airplay", playing=True, active=True, sender="Studio phone", art_rev=5,
                     station={"id": 1, "name": "x", "image_url": LOGO_URL}),
     )
     ent = hass.data["media_player"].get_entity(MP)

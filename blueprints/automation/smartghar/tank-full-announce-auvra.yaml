@@ -2,7 +2,7 @@ blueprint:
   name: SmartGhar — TankSync tank full, announce on Auvra
   description: >
     Speak an announcement on an Auvra speaker when a TankSync tank reaches
-    its full level. Auvra ducks whatever is playing (AirPlay or radio),
+    its full level. Auvra ducks whatever is playing (phone streaming or radio),
     speaks the message on top and then restores the music by itself.
 
     Needs Auvra firmware with announcements (Auvra 0.10.0 or later) and any

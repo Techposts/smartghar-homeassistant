@@ -26,6 +26,14 @@ def auto_enable_custom_integrations(enable_custom_integrations: None) -> None:
 
 
 @pytest.fixture(autouse=True)
+async def core_loaded(hass: HomeAssistant) -> None:
+    """The Assist stack (a dependency) expects the `homeassistant` component."""
+    from homeassistant.setup import async_setup_component
+
+    assert await async_setup_component(hass, "homeassistant", {})
+
+
+@pytest.fixture(autouse=True)
 def no_websocket():
     """info.stream.ws_path would start a real WS loop to the device."""
     with patch(
@@ -39,6 +47,9 @@ def mock_device(
     info: dict[str, Any],
     devices: dict[str, Any],
     stations: Any = None,
+    state: dict[str, Any] | None = None,
+    switches: Any = None,
+    history: Any = None,
 ) -> None:
     """Register the GET endpoints an Auvra answers, plus PUT/POST acks."""
     aioclient_mock.clear_requests()
@@ -46,11 +57,23 @@ def mock_device(
     aioclient_mock.get(f"{BASE}/api/v1/devices", json=devices)
     aioclient_mock.get(f"{BASE}/api/v1/hub/led", json={"brightness": 100})
     aioclient_mock.get(f"{BASE}/api/v1/hub/buzzer", status=404, text="Not found")
-    aioclient_mock.get(f"{BASE}/api/switches", status=404, text="Not found")
+    if switches is not None:
+        aioclient_mock.get(f"{BASE}/api/switches", json=switches)
+    else:
+        aioclient_mock.get(f"{BASE}/api/switches", status=404, text="Not found")
+    if history is not None:
+        aioclient_mock.get(f"{BASE}/api/history/pump", json=history)
+    else:
+        aioclient_mock.get(f"{BASE}/api/history/pump", status=404, text="Not found")
     if stations is not None:
         aioclient_mock.get(f"{BASE}/api/v1/radio/stations", json=stations)
     else:
         aioclient_mock.get(f"{BASE}/api/v1/radio/stations", status=404, text="Not found")
+    if state is not None:
+        aioclient_mock.get(f"{BASE}/api/state", json=state)
+    else:
+        aioclient_mock.get(f"{BASE}/api/state", status=404, text="Not found")
+    aioclient_mock.post(f"{BASE}/api/set", json={"ok": True, "rejected": []})
     aioclient_mock.put(f"{BASE}/api/v1/devices/1", json={"ok": True, "rejected": []})
     aioclient_mock.post(f"{BASE}/api/v1/devices/1/command", json={"ok": True})
 
@@ -70,13 +93,16 @@ def setup_auvra(
 ) -> Callable[..., Any]:
     """Factory: mock the device with the given payloads and set up the entry."""
 
-    async def _setup(info, devices, stations=None) -> MockConfigEntry:
-        mock_device(aioclient_mock, info, devices, stations)
+    async def _setup(
+        info, devices, stations=None, state=None, options=None, switches=None, history=None
+    ) -> MockConfigEntry:
+        mock_device(aioclient_mock, info, devices, stations, state, switches, history)
         entry = MockConfigEntry(
             domain=DOMAIN,
             unique_id=HUB_ID,
             title="Auvra Bedroom",
             data={CONF_HOST: HOST, CONF_HUB_ID: HUB_ID},
+            options=options or {},
         )
         entry.add_to_hass(hass)
         assert await hass.config_entries.async_setup(entry.entry_id)
@@ -84,3 +110,15 @@ def setup_auvra(
         return entry
 
     return _setup
+
+
+@pytest.fixture(autouse=True)
+def no_satellite_socket(request):
+    """The satellite's connect loop would open a real TCP socket to the unit."""
+    if request.node.get_closest_marker("real_satellite"):
+        yield
+        return
+    with patch(
+        "custom_components.smartghar.assist_satellite.SmartGharAssistSatellite.start_satellite"
+    ):
+        yield

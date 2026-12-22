@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+from collections import deque
 from typing import Any
 
 import aiohttp
@@ -24,7 +25,9 @@ from homeassistant.helpers.event import async_track_time_interval
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 
 from .api import SmartGharApiError, SmartGharCannotConnect, SmartGharHubClient
-from .const import DOMAIN, SCAN_INTERVAL, SWITCH_SCAN_INTERVAL
+from .confirm import async_clear_bad_host, async_raise_bad_host
+from .const import DOMAIN, PUMP_HISTORY_SCAN_INTERVAL, SCAN_INTERVAL, SWITCH_SCAN_INTERVAL
+from .pump_history import run_day, run_litres
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -49,6 +52,12 @@ class SmartGharCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         )
         self.client = client
         self.hub_id = hub_id
+        # Press-to-confirm (confirm.py): one prompt at a time, and the times of
+        # recent 429 too_many answers (a repair issue at three in ten minutes).
+        self.confirm_lock = asyncio.Lock()
+        self.confirm_refusals: deque[float] = deque()
+        # 421 bad_host from any request: the unit refuses the address we use.
+        client.on_bad_host = lambda: async_raise_bad_host(hass, self)
         self._ws_task: asyncio.Task | None = None
         self._ws_connected: bool = False
         self._ws_path: str | None = None
@@ -59,6 +68,20 @@ class SmartGharCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         self._switch_unsub: CALLBACK_TYPE | None = None
         self._switch_busy = False
         self._switch_err_logged = False
+        # Pump history (GET /api/history/pump): probed once, then one shared
+        # fetch every 60 s while a switch is paired. Kept off self.data so the
+        # 30 s poll and the 2 s switch tick never touch it.
+        self._history_unsub: CALLBACK_TYPE | None = None
+        self._history_busy = False
+        self._history_probed = False
+        self._pump_history: dict[str, Any] | None = None
+        self._last_runs: dict[int, dict[str, Any]] = {}
+        # (switch, run start) -> (tank % at start, at stop), finished runs of today
+        self._water_ledger: dict[tuple[int, int], tuple[int, int]] = {}
+        self._ledger_day = 0
+        # Water restored after an HA restart: addr -> (day, litres, run starts
+        # already counted). Used only while the hub's today equals that day.
+        self._water_restored: dict[int, tuple[int, float, set[int]]] = {}
 
     async def _async_update_data(self) -> dict[str, Any]:
         generation = self._ws_generation
@@ -71,6 +94,7 @@ class SmartGharCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             raise UpdateFailed(f"Hub {self.hub_id} unreachable: {err}") from err
         except SmartGharApiError as err:
             raise UpdateFailed(f"Hub {self.hub_id} API error: {err}") from err
+        async_clear_bad_host(self.hass, self.hub_id)
 
         led: dict[str, Any] = {}
         try:
@@ -96,6 +120,26 @@ class SmartGharCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         except SmartGharApiError as err:
             _LOGGER.debug("Switches unavailable on hub %s: %s", self.hub_id, err)
 
+        # Voice settings (Auvra firmware with a mic): /api/state -> voice {...}.
+        # Anything but a voice block (404 on TankSync hubs and older Auvra
+        # firmware, an odd reply) just means "no voice".
+        voice: dict[str, Any] = {}
+        if info.get("product") == "auvra":
+            try:
+                state = await self.client.get_state()
+            except (SmartGharApiError, SmartGharCannotConnect) as err:
+                _LOGGER.debug("Voice state unavailable on hub %s: %s", self.hub_id, err)
+                voice = self.voice  # a blip must not make the entities vanish
+            else:
+                block = state.get("voice") if isinstance(state, dict) else None
+                if isinstance(block, dict):
+                    voice = block
+
+        # Pump history capability check, once. Older hubs answer 404: no
+        # history entities. A network blip leaves it unprobed for the next poll.
+        if switches and not self._history_probed:
+            await self._probe_history(switches)
+
         if generation != self._ws_generation and self.data:
             # A WS push arrived while this poll was in flight (typically the
             # refresh after a command: the GET is answered before the device
@@ -108,6 +152,7 @@ class SmartGharCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             "led": led,
             "buzzer": buzzer,
             "switches": switches,
+            "voice": voice,
         }
 
     @property
@@ -134,9 +179,125 @@ class SmartGharCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         return bool(self.buzzer)
 
     @property
+    def voice(self) -> dict[str, Any]:
+        """The unit's `voice` block from /api/state ({} when it has none)."""
+        return self.data.get("voice", {}) if self.data else {}
+
+    @property
     def switches(self) -> list[dict[str, Any]]:
         """Paired Smart Switches (empty on firmware without the feature)."""
         return self.data.get("switches", []) if self.data else []
+
+    @property
+    def pump_history_available(self) -> bool:
+        """True when the hub answered /api/history/pump with a history store."""
+        return bool(self._pump_history and self._pump_history.get("available"))
+
+    @property
+    def pump_history(self) -> dict[str, Any]:
+        return self._pump_history or {}
+
+    def last_pump_run(self, addr: int) -> dict[str, Any] | None:
+        """Newest finished run seen for a switch (kept across polls)."""
+        return self._last_runs.get(addr)
+
+    def pump_water_today_l(self, addr: int) -> float:
+        """Litres pumped today: finished runs seen today, counted once each,
+        so the total only grows during a day."""
+        total = 0.0
+        counted: set[int] = set()
+        rest = self._water_restored.get(addr)
+        if rest and rest[0] == self._ledger_day:
+            total, counted = rest[1], rest[2]
+        for (a, t), (t0, t1) in self._water_ledger.items():
+            if a == addr and t not in counted:
+                total += run_litres({"t0": t0, "t1": t1}, self.tank_capacity_l(addr)) or 0.0
+        return round(total, 1)
+
+    def pump_water_run_ids(self, addr: int) -> list[int]:
+        """Starts of every run counted in today's water total."""
+        ids = {t for (a, t) in self._water_ledger if a == addr}
+        rest = self._water_restored.get(addr)
+        if rest and rest[0] == self._ledger_day:
+            ids |= rest[2]
+        return sorted(ids)
+
+    def restore_pump_water(self, addr: int, day: int, litres: float, run_ids: list[int]) -> None:
+        """Seed today's water total from the last stored state (HA restart)."""
+        self._water_restored[addr] = (day, float(litres), {int(i) for i in run_ids})
+
+    def tank_capacity_l(self, addr: int) -> float | None:
+        """Capacity of the tank a switch is bound to, when the hub knows it."""
+        sw = self.switch_by_addr(addr) or {}
+        tank = (sw.get("rule") or {}).get("tank_addr")
+        dev = self.device_by_id(tank) if tank else None
+        cap = (dev or {}).get("config", {}).get("capacity_l")
+        try:
+            return float(cap) if cap and float(cap) > 0 else None
+        except (TypeError, ValueError):
+            return None
+
+    def _ingest_history(self, hist: dict[str, Any]) -> None:
+        self._pump_history = hist
+        today = int(hist.get("today") or 0)
+        if today != self._ledger_day:
+            self._water_ledger.clear()
+            self._ledger_day = today
+            self._water_restored = {
+                a: r for a, r in self._water_restored.items() if r[0] == today
+            }
+        for run in hist.get("runs") or []:
+            addr = run.get("a")
+            if addr is None or run.get("open"):
+                continue
+            prev = self._last_runs.get(addr)
+            if prev is None or run.get("t", 0) >= prev.get("t", 0):
+                self._last_runs[addr] = run
+            if today and run_day(hist, run) == today:
+                t0, t1 = run.get("t0"), run.get("t1")
+                if t0 is not None and t1 is not None and t1 > t0:
+                    self._water_ledger.setdefault((addr, int(run["t"])), (t0, t1))
+
+    def _history_runs_wanted(self) -> int:
+        return min(30, 3 * max(1, len(self.switches)))
+
+    async def _probe_history(self, switches: list[dict[str, Any]]) -> None:
+        try:
+            hist = await self.client.get_pump_history(min(30, 3 * len(switches)))
+        except SmartGharCannotConnect:
+            return
+        except SmartGharApiError as err:
+            self._history_probed = True
+            _LOGGER.debug("Pump history unavailable on hub %s: %s", self.hub_id, err)
+            return
+        self._history_probed = True
+        if isinstance(hist, dict) and hist.get("available"):
+            self._ingest_history(hist)
+
+    async def _history_tick(self, _now: Any = None) -> None:
+        if self._history_busy or not self.switches or not self.pump_history_available:
+            return
+        self._history_busy = True
+        try:
+            hist = await self.client.get_pump_history(self._history_runs_wanted())
+            if isinstance(hist, dict) and hist.get("available"):
+                self._ingest_history(hist)
+                self.async_update_listeners()
+        except SmartGharApiError as err:
+            _LOGGER.debug("Pump history refresh on hub %s failed: %s", self.hub_id, err)
+        finally:
+            self._history_busy = False
+
+    def start_history_poll(self) -> None:
+        if self._history_unsub is None:
+            self._history_unsub = async_track_time_interval(
+                self.hass, self._history_tick, PUMP_HISTORY_SCAN_INTERVAL
+            )
+
+    def stop_history_poll(self) -> None:
+        if self._history_unsub is not None:
+            self._history_unsub()
+            self._history_unsub = None
 
     def switch_by_addr(self, addr: int) -> dict[str, Any] | None:
         for s in self.switches:
@@ -216,6 +377,7 @@ class SmartGharCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         loop, no log noise. Idempotent.
         """
         self.start_switch_poll()
+        self.start_history_poll()
         if self._ws_task and not self._ws_task.done():
             return
         ws_path = self._ws_path_from_contract()
@@ -234,6 +396,7 @@ class SmartGharCoordinator(DataUpdateCoordinator[dict[str, Any]]):
     async def stop_ws(self) -> None:
         self._stop = True
         self.stop_switch_poll()
+        self.stop_history_poll()
         if self._ws_task:
             self._ws_task.cancel()
             try:

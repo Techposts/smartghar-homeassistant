@@ -1,4 +1,4 @@
-"""Media player entity — SmartGhar Auvra AirPlay 2 streamer (kind="speaker").
+"""Media player entity — SmartGhar Auvra Wi-Fi speaker streamer (kind="speaker").
 
 Auvra is a standalone hub with one device (id 1), so the entity lands on the
 hub's own HA device card and takes the device name (no entity name of its
@@ -9,8 +9,8 @@ Writes follow the integration's conventions:
   - volume / mute   → flat PUT /api/v1/devices/<id>  {"volume": 55} / {"muted": true}
   - transport       → POST /api/v1/devices/<id>/command {"cmd": "play"|…}
   - turn_off/on     → command "standby" / "wake"
-Transport commands are relayed by the firmware to the connected AirPlay
-sender (iPhone / Mac). With no sender connected the firmware answers
+Transport commands are relayed by the firmware to the connected phone
+(the sender). With no sender connected the firmware answers
 ok:false and nothing happens — logged at debug, not raised, so automations
 that fire "pause" at an idle speaker don't error.
 
@@ -21,8 +21,8 @@ the image for remote / mobile clients.
 """
 from __future__ import annotations
 
-from datetime import datetime
 import logging
+from datetime import datetime
 from typing import Any
 
 from homeassistant.components import media_source
@@ -46,6 +46,7 @@ from homeassistant.helpers.update_coordinator import CoordinatorEntity
 from homeassistant.util import dt as dt_util
 
 from .api import SmartGharApiError
+from .confirm import async_confirmed, field_keys
 from .const import DEVICE_KIND_SPEAKER, DOMAIN, MODEL_SPEAKER
 from .coordinator import SmartGharCoordinator
 from .device_info import subdevice_device_info
@@ -70,8 +71,8 @@ from .speaker_logic import (
     ms_to_seconds,
     normalise_play_url,
     parse_station_uri,
-    play_url_params,
     play_url_error,
+    play_url_params,
     radio_stations,
     source_id_for_label,
     source_label,
@@ -371,19 +372,26 @@ class SmartGharSpeaker(CoordinatorEntity[SmartGharCoordinator], MediaPlayerEntit
             raise HomeAssistantError(f"Auvra did not answer {cmd}: {err}") from err
         if isinstance(resp, dict) and resp.get("ok") is False:
             _LOGGER.debug(
-                "Speaker %s did not act on %r (no AirPlay sender connected?)",
+                "Speaker %s did not act on %r (no phone connected?)",
                 self.entity_id, cmd,
             )
         await self.coordinator.async_request_refresh()
 
     async def _put(self, fields: dict[str, Any]) -> None:
+        async def send(confirm_id: str | None) -> dict[str, Any]:
+            return await self.coordinator.client.update_device(
+                self._device_id, fields, confirm_id
+            )
+
         try:
-            resp = await self.coordinator.client.update_device(self._device_id, fields)
+            resp = await async_confirmed(self.coordinator, send)
         except SmartGharApiError as err:
-            raise HomeAssistantError(f"Auvra did not accept {fields}: {err}") from err
+            raise HomeAssistantError(
+            f"Auvra did not accept {field_keys(fields)}: {err}"
+        ) from err
         if isinstance(resp, dict) and resp.get("rejected"):
             raise HomeAssistantError(
-                f"Auvra rejected {', '.join(map(str, resp['rejected']))}: {fields}"
+                f"Auvra rejected {', '.join(map(str, resp['rejected']))}"
             )
         await self.coordinator.async_request_refresh()
 

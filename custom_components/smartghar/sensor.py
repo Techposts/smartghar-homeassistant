@@ -33,24 +33,31 @@ from homeassistant.const import (
     UnitOfVolume,
 )
 from homeassistant.core import HomeAssistant, callback
-from homeassistant.helpers.device_registry import DeviceInfo
 from homeassistant.helpers import entity_platform
+from homeassistant.helpers.device_registry import DeviceInfo
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
+from homeassistant.util import dt as dt_util
 
 from .const import (
+    CONF_CONNECTION,
+    CONNECTION_USB,
     DEVICE_KIND_PRESENCE,
     DEVICE_KIND_TANK,
     DOMAIN,
     MODEL_PRESENCE,
     MODEL_TANK,
 )
-from homeassistant.util import dt as dt_util
-
-from .const import CONF_CONNECTION, CONNECTION_USB
 from .coordinator import SmartGharCoordinator
 from .device_info import hub_device_info, subdevice_device_info, switch_device_info
+from .pump_sensor import pump_sensors_for
 from .serial_entity import SmartGharSerialNodeEntity, async_add_serial_nodes
+from .usage_sensor import (
+    SmartGharNextArrival,
+    SmartGharTankLastFill,
+    SmartGharTankUsagePeriod,
+)
+from .voice_options import arrival_times
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -252,6 +259,15 @@ async def async_setup_entry(
         entities.append(SmartGharTankWaterVolume(coordinator, dev["id"]))
         # Cumulative consumption sensor — drives HA's Energy dashboard.
         entities.append(SmartGharTankConsumption(coordinator, dev["id"]))
+        # Spoken-friendly: used today / this week, last fill (local phrase).
+        entities.append(SmartGharTankUsagePeriod(coordinator, dev["id"], "today"))
+        entities.append(SmartGharTankUsagePeriod(coordinator, dev["id"], "week"))
+        entities.append(SmartGharTankLastFill(coordinator, dev["id"]))
+
+    if arrival_times(entry) and any(
+        d.get("kind") == DEVICE_KIND_TANK for d in coordinator.devices
+    ):
+        entities.append(SmartGharNextArrival(coordinator, arrival_times(entry)))
 
     # Entity service: smartghar.reset_consumption — zero a tank's cumulative
     # consumption total (target the consumption sensor entity). Registered once
@@ -278,6 +294,8 @@ async def async_setup_entry(
             entities.append(
                 SmartGharSwitchSensor(coordinator, desc, sw["address"], field, scale)
             )
+
+    entities.extend(pump_sensors_for(coordinator))
 
     async_add_entities(entities)
 

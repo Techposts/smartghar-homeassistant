@@ -29,6 +29,10 @@ from .coordinator import SmartGharCoordinator
 from .device_info import hub_device_info, subdevice_device_info
 from .speaker_entity import SmartGharSpeakerConfigEntity, speaker_ids_with
 from .speaker_logic import CAP_ANNOUNCE, CAP_EQ, eq_range_db
+from .voice_entity import (
+    VoiceNumber,
+    voice_settings_for,
+)
 
 
 async def async_setup_entry(
@@ -48,7 +52,7 @@ async def async_setup_entry(
             entities.append(SmartGharTankSampleCount(coordinator, dev["id"]))
             entities.append(SmartGharTankLoraPower(coordinator, dev["id"]))
         elif dev.get("kind") == DEVICE_KIND_SPEAKER:
-            # Auvra: volume ceiling + AirPlay sync trim, both config knobs.
+            # Auvra: volume ceiling + sync trim, both config knobs.
             entities.append(SmartGharSpeakerMaxVolume(coordinator, dev["id"]))
             entities.append(SmartGharSpeakerOffset(coordinator, dev["id"]))
     # Auvra EQ (schema 1.2, capability `eq`): bass and treble shelves in dB.
@@ -61,6 +65,7 @@ async def async_setup_entry(
         entities.append(SmartGharSpeakerAnnounceMinVolume(coordinator, device_id))
     for device_id in speaker_ids_with(coordinator, CAP_ANNOUNCE, "announce_duck_db"):
         entities.append(SmartGharSpeakerAnnounceDuck(coordinator, device_id))
+    entities.extend(VoiceNumber(coordinator, s) for s in voice_settings_for(coordinator, "number"))
     async_add_entities(entities)
 
 
@@ -273,10 +278,10 @@ class SmartGharSpeakerMaxVolume(_SpeakerConfigNumberBase):
 
 
 class SmartGharSpeakerOffset(_SpeakerConfigNumberBase):
-    """AirPlay sync trim in milliseconds (−250…+250, 5 ms steps).
+    """Sync trim in milliseconds (−250…+250, 5 ms steps).
 
     Nudges this speaker earlier (negative) or later (positive) relative
-    to the other AirPlay receivers in a multi-room group.
+    to the other speakers in a multi-room group.
     """
 
     _config_field = "sync_trim_ms"

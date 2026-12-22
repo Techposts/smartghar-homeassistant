@@ -10,10 +10,12 @@ import logging
 
 import voluptuous as vol
 from homeassistant.config_entries import ConfigEntry
-from homeassistant.exceptions import ConfigEntryNotReady
 from homeassistant.const import CONF_HOST, Platform
 from homeassistant.core import HomeAssistant, ServiceCall, callback
-from homeassistant.helpers import config_validation as cv, device_registry as dr, entity_registry as er
+from homeassistant.exceptions import ConfigEntryNotReady
+from homeassistant.helpers import config_validation as cv
+from homeassistant.helpers import device_registry as dr
+from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.util import dt as dt_util
 
@@ -27,6 +29,11 @@ from .const import (
 )
 from .coordinator import SmartGharCoordinator
 from .speaker_logic import capabilities
+from .voice_ready import (
+    async_restore_advertise,
+    async_revert_voice_ready,
+    async_sync_voice,
+)
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -65,6 +72,7 @@ PLATFORMS: list[Platform] = [
     Platform.SELECT,
     Platform.UPDATE,
     Platform.MEDIA_PLAYER,
+    Platform.ASSIST_SATELLITE,
 ]
 
 
@@ -218,7 +226,30 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     # entities exist by the time the first snapshot arrives.
     coordinator.start_ws()
 
+    # Voice-ready exposure and the Wyoming advertising switch follow the
+    # entry's options; any options change reloads the entry and re-syncs.
+    await async_sync_voice(hass, entry, coordinator)
+    entry.async_on_unload(entry.add_update_listener(_options_updated))
+
     return True
+
+
+async def _options_updated(hass: HomeAssistant, entry: ConfigEntry) -> None:
+    await hass.config_entries.async_reload(entry.entry_id)
+
+
+async def async_remove_entry(hass: HomeAssistant, entry: ConfigEntry) -> None:
+    """Give back what we changed: Assist exposure, aliases, stock Wyoming discovery."""
+    await async_revert_voice_ready(hass, entry.entry_id)
+    if entry.data.get(CONF_CONNECTION) == CONNECTION_USB:
+        return
+    session = async_get_clientsession(hass)
+    client = SmartGharHubClient(
+        host=entry.data[CONF_HOST], session=session, token=entry.data.get(CONF_LOCAL_TOKEN)
+    )
+    hub_id = entry.unique_id or entry.data.get("hub_id", "unknown")
+    coordinator = SmartGharCoordinator(hass, client, hub_id)
+    await async_restore_advertise(hass, coordinator)
 
 
 async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:

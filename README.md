@@ -6,7 +6,7 @@
 [![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
 [![Version](https://img.shields.io/badge/version-0.8.0-blue.svg)](CHANGELOG.md)
 
-Local-first Home Assistant integration for the [SmartGhar](https://smartghar.org) IoT product family — **TankSync** (water-tank monitoring), **[AmbiSense](https://github.com/Techposts/AmbiSense)** (radar presence + LED follow-me lighting) and **Auvra** (AirPlay 2 speaker), with **PowerSync** (energy), **RidgeSync** (fingerprint locks), and other products on the roadmap. One integration, every Techposts device on your network auto-discovers.
+Local-first Home Assistant integration for the [SmartGhar](https://smartghar.org) IoT product family — **TankSync** (water-tank monitoring), **[AmbiSense](https://github.com/Techposts/AmbiSense)** (radar presence + LED follow-me lighting) and **Auvra** (Wi-Fi speaker streamer), with **PowerSync** (energy), **RidgeSync** (fingerprint locks), and other products on the roadmap. One integration, every Techposts device on your network auto-discovers.
 
 > **📚 [Read the Wiki →](https://github.com/Techposts/smartghar-homeassistant/wiki)** — full documentation lives there: installation, entities reference, Energy dashboard setup, multi-hub guides, troubleshooting, FAQ.
 
@@ -65,14 +65,39 @@ For details + troubleshooting, see the **[Installation page in the wiki →](htt
 - Hub model dispatch — AmbiSense devices show as "AmbiSense Hub", TankSync as "TankSync Hub"
 - Multi-device safe: 5 AmbiSense units = 5 distinct HA devices, no entity-id collisions
 
-### Auvra — AirPlay 2 speaker (added v0.12.0)
+### Auvra — Wi-Fi speaker streamer (added v0.12.0)
 - Auto-discovery against Auvra firmware **0.8.1+** (`product=auvra`, standalone topology, one `speaker` device)
-- `media_player` entity named after the speaker: play / pause / stop / next / previous (relayed to the connected AirPlay sender), volume set / step / mute, turn off = standby, turn on = wake; states `standby` / `idle` / `playing` / `paused` / `buffering`
+- `media_player` entity named after the speaker: play / pause / stop / next / previous (relayed to the connected phone), volume set / step / mute, turn off = standby, turn on = wake; states `standby` / `idle` / `playing` / `paused` / `buffering`
 - Now playing: title, artist, album, position, duration, sender name as `app_name`, album artwork proxied through HA
 - Config entities: `number: max_volume` (50–100 %), `number: speaker_offset` (−250…+250 ms sync trim), `switch: night_mode`
 - Shares the hub-level entities (uptime, Wi-Fi signal, firmware `update`, identify = speaker-check chime, reboot, LED brightness 0–100)
 
 For the full entity catalogue, see **[Entities Reference →](https://github.com/Techposts/smartghar-homeassistant/wiki/Entities-Reference)**.
+
+### Voice (Auvra with a microphone, added in the next release)
+
+The speaker's voice assistant is part of the same Auvra device (no second Wyoming device). Settings (follow-up, wake
+sensitivity, listening tone, ducking, microphone mute) are entities; push to talk is the **Talk** button.
+**Options > Voice-ready** (on by default) lets Assist answer "what is the main tank level?", "when was the tank last
+filled?" and "pause the speaker"; untick it to undo. If HA still has a stock Wyoming entry for the unit, a Repairs
+item offers to remove it. Design: `docs/design/AUVRA_VOICE_IN_HA.md`.
+
+### Actions that need a press on the speaker
+
+A few changes on the speaker only happen when someone is at the unit: turning the voice assistant on, turning the
+microphone back on (unmute), push to talk, changing Wi-Fi networks or Away settings, the extra host name, firmware
+packages and a factory reset. The speaker answers the request with "confirm on the device" instead of doing it.
+
+- When you switch one of these from the dashboard, a notification appears ("Hold the dial on <speaker> for 2 seconds to
+  ..."). Hold the dial for 2 seconds. The service call waits (up to about 35 seconds), then finishes. If nobody
+  confirms in time, or the speaker declines, the call fails with a clear message and nothing changes. The switch shows
+  the state the speaker reports, never a guess.
+- **These actions are not suitable for unattended automations.** They need a person at the speaker to hold the dial, by
+  design, and HA never retries one by itself. After a refusal the speaker will not ask again for a few minutes, and it
+  refuses after 3 requests per address in 10 minutes. If an automation keeps hitting that limit, Repairs shows "keeps
+  refusing requests that need a press": remove those steps from the automation, or run them yourself at the speaker.
+- If the speaker refuses the address HA uses (it only answers its IP address or its `.local` name), Repairs shows
+  "refused the address": add the integration again using the IP address or the `.local` name.
 
 ## Cross-product protocol
 

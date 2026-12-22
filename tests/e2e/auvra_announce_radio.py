@@ -231,7 +231,7 @@ async def step_preflight(run: Run) -> bool:
     okv, dst, _ = await run.wait_dev(lambda s: s.get("volume") == VOLUME_MAX, 10, "volume 8")
     ok &= run.record("volume set to 8", okv, f"device volume {dst.get('volume')}")
     run.sender_connected = bool(dst.get("active")) and dst.get("source") in ("airplay", None)
-    print(f"       AirPlay sender connected: {run.sender_connected} ({dst.get('sender')!r})", flush=True)
+    print(f"       Phone sender connected: {run.sender_connected} ({dst.get('sender')!r})", flush=True)
     return ok
 
 
@@ -449,11 +449,11 @@ async def step_select_source(run: Run) -> None:
     # rc7: radio stops; a connected sender gets MediaRemote play (source
     # airplay, playing), with none the source goes idle.
     expect = "airplay" if run.sender_connected else "idle"
-    s1, _ = await run.ha_call("media_player", "select_source", {"entity_id": run.args.entity, "source": "AirPlay"})
+    s1, _ = await run.ha_call("media_player", "select_source", {"entity_id": run.args.entity, "source": "Phone"})
     ok1, st1, dt1 = await run.wait_dev(
         lambda s: s.get("source") == expect and (expect == "idle" or s.get("playing")), 15, "left radio")
     push = run.pushed_since(t0, lambda s: s.get("source") == expect)
-    run.record(f"select_source AirPlay leaves radio ({expect})", s1 == 200 and ok1,
+    run.record(f"select_source Phone leaves radio ({expect})", s1 == 200 and ok1,
                f"source {st1.get('source')} playing {st1.get('playing')} after {dt1:.1f}s, "
                f"WS push after {push and round(push, 2)}s")
     if expect == "airplay":
@@ -525,15 +525,15 @@ async def step_streams_toggle(run: Run) -> None:
 async def step_announce_over_airplay(run: Run) -> None:
     st = await run.dev_state()
     if not st.get("active"):
-        run.record("announce over AirPlay", None,
-                   "no AirPlay sender connected: start Music.app to Auvra Bedroom and rerun with --only-airplay")
+        run.record("announce over Phone", None,
+                   "no Phone sender connected: start Music.app to Auvra Bedroom and rerun with --only-airplay")
         return
     await run.ha_call("media_player", "media_play", {"entity_id": run.args.entity})
     ok, st, _ = await run.wait_dev(lambda s: s.get("source") == "airplay" and s.get("playing"), 15, "airplay")
     if not ok:
-        run.record("announce over AirPlay", False, f"AirPlay did not play: source {st.get('source')}")
+        run.record("announce over Phone", False, f"Phone did not play: source {st.get('source')}")
         return
-    await step_announce(run, "AirPlay", "airplay")
+    await step_announce(run, "Phone", "airplay")
     await run.ha_call("media_player", "media_pause", {"entity_id": run.args.entity})
 
 
@@ -560,7 +560,7 @@ async def main() -> int:
     ap.add_argument("--entity", default="media_player.auvra_bedroom")
     ap.add_argument("--tts", default="tts.google_translate_en_com")
     ap.add_argument("--stations", default=DEF_STATIONS)
-    ap.add_argument("--only-airplay", action="store_true", help="run only the announce-over-AirPlay step")
+    ap.add_argument("--only-airplay", action="store_true", help="run only the announce-over-Phone step")
     args = ap.parse_args()
     args.token = Path(args.token_file).read_text().strip()
     stations = json.loads(Path(args.stations).read_text())["stations"]

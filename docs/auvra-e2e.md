@@ -90,12 +90,12 @@ Keep volume ≤ 10 (someone sleeps near "Auvra Bedroom"); judge results from dev
 2. **After the OTA to 0.10.0**: within one poll (30 s) the entry reloads by itself and the new entities appear.
 3. Controls: Channel select, EQ preset select and sound mode, Bass/Treble sliders, Loudness switch; each change is
    visible in `GET /api/v1/devices` `state`.
-4. Source: select *Radio* / *AirPlay*; browse media → *Auvra favourites* (empty until stations are added on the
+4. Source: select *Radio* / *Phone*; browse media → *Auvra favourites* (empty until stations are added on the
    device) and HA media sources (Radio Browser, local media); play one.
 5. **Announce**: Developer tools → Actions → `tts.speak` with `entity_id: tts.google_translate_en_com`,
    `media_player_entity_id: media_player.auvra_bedroom`, message "Test announcement".
    - Expect `announcing: true` during the clip.
-   - AirPlay or radio keeps its `source`, and playback is restored afterwards.
+   - Phone or radio keeps its `source`, and playback is restored afterwards.
    - Idle: the clip plays alone.
 6. Blueprints: import `blueprints/automation/smartghar/*.yaml` (Settings → Blueprints → Import, or copy them to
    `config/blueprints/automation/smartghar/`), create one automation from each, and trigger with Developer tools →
@@ -104,8 +104,8 @@ Keep volume ≤ 10 (someone sleeps near "Auvra Bedroom"); judge results from dev
 ## Announce / radio / URL run (firmware 0.10.0-rc7 or later)
 
 One script runs every check: the streams / announcement entities against v1 `config` (and one write); TTS
-announcements over idle, radio and AirPlay (`announce: true`, volume 8); play_media of a favourite and of a plain URL;
-next/previous; select_source (AirPlay must end in `airplay` + playing when a sender is connected, else `idle`);
+announcements over idle, radio and phone (`announce: true`, volume 8); play_media of a favourite and of a plain URL;
+next/previous; select_source (Phone must end in `airplay` + playing when a sender is connected, else `idle`);
 browsing the favourites (thumbnails = favicons); the station logo as a proxied `entity_picture` (ui2: one test
 favourite gets a favicon, the other none); the radio state fields; the WebSocket push on source changes; and streams off/on dropping
 and restoring HA's features through the pushed `hub.capabilities`. It adds two favourites from the radio test set, uses a third station as the
@@ -113,11 +113,11 @@ plain URL, and deletes only the favourites it added. Volume stays at 8: a watche
 run and sets 8 again if it ever sees more.
 
 ```sh
-# HA must be up first (Start and stop, above). For the AirPlay step, play something from Music.app to the speaker
+# HA must be up first (Start and stop, above). For the phone step, play something from Music.app to the speaker
 # and pause it, so a sender is connected; otherwise that step is skipped.
 /Volumes/EVM500/.hf-work/venvs/ha-test/bin/python \
   ~/Projects/smartghar-homeassistant/tests/e2e/auvra_announce_radio.py
-# only the AirPlay announcement:  ... auvra_announce_radio.py --only-airplay
+# only the phone announcement:  ... auvra_announce_radio.py --only-airplay
 ```
 
 Each check prints `[PASS]`, `[FAIL]` or `[SKIP]` with the measured times. The exit code is 0 when nothing failed.

@@ -24,7 +24,7 @@ INFO = {
 EQ = {"preset": "flat", "presets": ["flat", "bass", "vocal", "bookshelf", "soundbar", "night"],
       "bass_db": 0, "treble_db": 0, "loudness": False, "range_db": [-12, 12], "bands": [0] * 5}
 S = {
-    "power": "on", "active": True, "playing": False, "sender": "Mac Studio", "volume": 8, "muted": False,
+    "power": "on", "active": True, "playing": False, "sender": "Studio phone", "volume": 8, "muted": False,
     "title": "Thunderbird", "artist": "Kevin MacLeod", "album": "", "art_rev": 3, "position_ms": 1000,
     "duration_ms": 360000, "stall": False, "remote": True, "channel": "stereo", "eq": copy.deepcopy(EQ),
     "source": "airplay", "sources": ["airplay", "radio"], "station": None, "stream_title": "",
@@ -253,7 +253,7 @@ app.add_routes([
     web.delete("/api/v1/radio/stations", stations_delete), web.get("/api/v1/stream", stream),
     web.get("/fake/log", cmdlog),
 ])
-if len(sys.argv) > 3 and sys.argv[3] == "nosender":   # start with no AirPlay sender connected
+if len(sys.argv) > 3 and sys.argv[3] == "nosender":   # start with no phone connected
     S.update(active=False, sender="", title="", artist="", art_rev=0, position_ms=None, duration_ms=None,
              source="idle", remote=False)
 web.run_app(app, host=sys.argv[1], port=int(sys.argv[2]), print=lambda *_: print("fake auvra up", flush=True))

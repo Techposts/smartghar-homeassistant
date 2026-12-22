@@ -18,14 +18,16 @@ import logging
 from typing import Any
 
 from homeassistant.components.switch import SwitchDeviceClass, SwitchEntity
-from homeassistant.exceptions import HomeAssistantError
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import EntityCategory
 from homeassistant.core import HomeAssistant
+from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.device_registry import DeviceInfo
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
+from homeassistant.util import dt as dt_util
 
+from .api import SmartGharApiError
 from .const import (
     CONF_CONNECTION,
     CONNECTION_USB,
@@ -33,12 +35,20 @@ from .const import (
     DOMAIN,
     MODEL_SPEAKER,
 )
+from .coordinator import SmartGharCoordinator
+from .device_info import hub_device_info, subdevice_device_info, switch_device_info
 from .serial_entity import SmartGharSerialNodeEntity, async_add_serial_nodes
 from .speaker_entity import SmartGharSpeakerConfigEntity, speaker_ids_with
 from .speaker_logic import CAP_EQ
-from .api import SmartGharApiError
-from .coordinator import SmartGharCoordinator
-from .device_info import hub_device_info, subdevice_device_info, switch_device_info
+from .voice_entity import (
+    VoiceSwitch,
+    voice_settings_for,
+)
+
+_LOGGER = logging.getLogger(__name__)
+
+SWITCH_CONFIRM_TIMEOUT_S = 6.0
+SWITCH_CONFIRM_POLL_S = 0.3
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -79,7 +89,28 @@ async def async_setup_entry(
     # because turning it off removes the radio/url_play/announce capabilities.
     for device_id in speaker_ids_with(coordinator, None, "streams"):
         entities.append(SmartGharSpeakerStreams(coordinator, device_id))
+    entities.extend(VoiceSwitch(coordinator, s) for s in voice_settings_for(coordinator, "switch"))
     async_add_entities(entities)
+
+
+# Hub stop-reason codes (/api/switches stop_reason); same wording as the hub web UI.
+SW_STOP_TEXT: dict[int, str] = {
+    0: "",
+    1: "tank full",
+    2: "max runtime reached",
+    3: "dry-run protection",
+    4: "source tank empty",
+    5: "manual",
+    6: "switch fault",
+    7: "lost tank data while pumping",
+    8: "switch stopped itself (lost the Hub or restarted)",
+    9: "allowed hours ended",
+}
+
+# Time-rule fields a hub with pump time rules adds to each /api/switches entry.
+# Epoch seconds (or null) become ISO times; the rest pass through as sent.
+TIME_RULE_EPOCH_FIELDS = ("next_auto_start", "next_topup")
+TIME_RULE_PLAIN_FIELDS = ("in_allowed_hours", "time_wait", "time_rules_paused")
 
 
 class SmartGharHubBuzzerEnabled(
@@ -172,11 +203,29 @@ class SmartGharPumpRelay(CoordinatorEntity[SmartGharCoordinator], SwitchEntity):
     def extra_state_attributes(self) -> dict[str, Any]:
         sw = self._sw or {}
         rule = sw.get("rule", {})
-        return {
+        attrs = {
             "commanded": bool(sw.get("relay_desired")),
             "automation_paused": bool(rule.get("manual_hold")),
             "automation_enabled": bool(rule.get("enabled")),
+            "stop_reason": SW_STOP_TEXT.get(sw.get("stop_reason"), ""),
+            "arming": bool(sw.get("arming")),
+            "live_wait": bool(sw.get("live_wait")),
+            "fast": bool(sw.get("fast")),
+            "hold_left_s": sw.get("hold_left_s"),
+            "tank_reading_interval_s": rule.get("fast_s"),
+            "failsafe_s": rule.get("failsafe_s"),
         }
+        # Only on hubs that send them (older firmware has no time rules).
+        for key in TIME_RULE_PLAIN_FIELDS:
+            if key in sw:
+                attrs[key] = sw[key]
+        for key in TIME_RULE_EPOCH_FIELDS:
+            if key in sw:
+                epoch = sw[key]
+                attrs[key] = (
+                    dt_util.utc_from_timestamp(epoch).isoformat() if epoch else None
+                )
+        return attrs
 
     async def async_turn_on(self, **kwargs: Any) -> None:
         await self._command(True)
