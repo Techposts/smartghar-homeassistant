@@ -26,6 +26,7 @@ from .api import (
     SmartGharCannotConnect,
     SmartGharHubClient,
     SmartGharInvalidAuth,
+    needs_pairing,
 )
 from .const import (
     CONF_CONNECTION,
@@ -65,10 +66,7 @@ CONF_EDIT_APP = "edit_app"  # options form only, never stored
 _PAIR_ERRORS = {"wrong_code": "wrong_code", "pair_locked": "pair_locked", "no_code": "no_code", "code_expired": "code_expired", "bad_code": "wrong_code", "clients_full": "clients_full"}
 
 
-def _needs_pairing(info: dict[str, Any]) -> bool:
-    """/api/v1/info of a PixelDisplay says auth.mode paired (the TankSync hub has no such key)."""
-    auth = info.get("auth")
-    return isinstance(auth, dict) and auth.get("mode") == "paired"
+_needs_pairing = needs_pairing   # one rule for the coordinator's 401 and the reauth step (0.15 review C1)
 
 
 class SmartGharConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
@@ -132,7 +130,18 @@ class SmartGharConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                 return await self.async_step_pair()
             elif info:
                 await self.async_set_unique_id(info["hub_id"])
-                self._abort_if_unique_id_configured(updates={CONF_HOST: user_input[CONF_HOST]})
+                # A new token typed in for a unit already added replaces the old
+                # one: the recovery when a hand-typed token changed (0.15 review C1).
+                self._abort_if_unique_id_configured(
+                    updates={
+                        CONF_HOST: user_input[CONF_HOST],
+                        **(
+                            {CONF_LOCAL_TOKEN: user_input[CONF_LOCAL_TOKEN]}
+                            if user_input.get(CONF_LOCAL_TOKEN)
+                            else {}
+                        ),
+                    }
+                )
                 return self.async_create_entry(
                     title=info["hub_name"],
                     data={

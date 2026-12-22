@@ -82,6 +82,7 @@ async def test_a_401_on_the_poll_starts_reauthentication(hass, aioclient_mock):
     from homeassistant.helpers.aiohttp_client import async_get_clientsession
 
     from custom_components.smartghar.api import SmartGharInvalidAuth
+    aioclient_mock.get(f"{BASE}/api/v1/info", json=INFO)  # the tokenless probe: this display pairs (0.15 review C1)
     client = SmartGharHubClient(HOST, session=async_get_clientsession(hass), token=TOKEN)
     coord = SmartGharCoordinator(hass, client, "pd-1234")
     with patch.object(client, "get_info", side_effect=SmartGharInvalidAuth("refused")), pytest.raises(ConfigEntryAuthFailed):

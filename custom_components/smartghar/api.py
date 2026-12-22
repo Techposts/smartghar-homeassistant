@@ -47,6 +47,16 @@ class SmartGharCannotConnect(SmartGharApiError):
     """Raised when the hub is unreachable on the LAN."""
 
 
+def needs_pairing(info: dict[str, Any] | None) -> bool:
+    """/api/v1/info of a device that pairs (DotSync) says auth.mode paired.
+
+    Only such a device has a reauth step (pair again with the code on its panel).
+    Auvra and the TankSync hub have no such key: their token is typed in by hand.
+    """
+    auth = (info or {}).get("auth")
+    return isinstance(auth, dict) and auth.get("mode") == "paired"
+
+
 class SmartGharInvalidAuth(SmartGharApiError):
     """Raised when the local token is rejected."""
 

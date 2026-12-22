@@ -25,9 +25,16 @@ from homeassistant.exceptions import ConfigEntryAuthFailed
 from homeassistant.helpers.event import async_track_time_interval
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 
-from .api import SmartGharApiError, SmartGharCannotConnect, SmartGharHubClient, SmartGharInvalidAuth
+from .api import (
+    SmartGharApiError,
+    SmartGharCannotConnect,
+    SmartGharHubClient,
+    SmartGharInvalidAuth,
+    needs_pairing,
+)
 from .confirm import async_clear_bad_host, async_raise_bad_host
 from .const import (
+    DEFAULT_PORT,
     DOMAIN,
     PUMP_HISTORY_SCAN_INTERVAL,
     SCAN_INTERVAL,
@@ -90,6 +97,18 @@ class SmartGharCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         # already counted). Used only while the hub's today equals that day.
         self._water_restored: dict[int, tuple[int, float, set[int]]] = {}
 
+    async def _device_pairs(self) -> bool:
+        """True for a device that pairs: last known info, else a tokenless probe."""
+        if self.info:
+            return needs_pairing(self.info)
+        probe = SmartGharHubClient(
+            self.client.host, session=self.client._session, port=self.client._base.port or DEFAULT_PORT
+        )
+        try:
+            return needs_pairing(await probe.get_info())
+        except SmartGharApiError:
+            return False
+
     async def _async_update_data(self) -> dict[str, Any]:
         generation = self._ws_generation
         try:
@@ -99,8 +118,13 @@ class SmartGharCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             )
         except SmartGharCannotConnect as err:
             raise UpdateFailed(f"Hub {self.hub_id} unreachable: {err}") from err
-        except SmartGharInvalidAuth as err:      # lap G1: the token was refused (revoked or never valid): Home Assistant starts its re-authentication
-            raise ConfigEntryAuthFailed(f"Hub {self.hub_id} refused the token") from err
+        except SmartGharInvalidAuth as err:
+            # The token was refused. Only a device that pairs (DotSync) has a
+            # reauth step; a hand-typed token (Auvra, TankSync) keeps retrying,
+            # as in v0.13.2, so the entry is never stopped (0.15 review C1).
+            if await self._device_pairs():
+                raise ConfigEntryAuthFailed(f"Hub {self.hub_id} refused the token") from err
+            raise UpdateFailed(f"Hub {self.hub_id} refused the local token") from err
         except SmartGharApiError as err:
             raise UpdateFailed(f"Hub {self.hub_id} API error: {err}") from err
         async_clear_bad_host(self.hass, self.hub_id)
