@@ -95,6 +95,19 @@ for either): treat both as unverified. Everything is additive; no existing entit
 ### Fixed
 
 - **Auvra voice:** the stock Wyoming entry now follows the unit to a new IP address instead of staying on the old one.
+  Only an entry made for that very unit (its `auvra-xxxx` network name) follows it, or one at its address; the display
+  name alone never matches, so two speakers both called "Auvra" no longer pause each other or swap one entry's address
+  back and forth.
+- **Auvra voice: a dropped link never runs a half-heard command.** If the speaker's voice connection drops while you are
+  speaking (or the integration reloads), the run is cancelled instead of handling the cut-off words, the satellite goes
+  back to idle instead of staying on "responding", and on unload the speaker is told to stop streaming first.
+- **Auvra voice: the satellite now shows when its voice connection is down.** It used to read "idle" while the speaker's
+  voice port refused the connection. It now goes unavailable after 30 s without the link (a quick reconnect does not
+  flap it). New diagnostic sensor **Voice link** (connectivity, English and Hindi) on the Auvra device. A unit with
+  voice switched off still reads unavailable, as before.
+- **A refused token no longer stops an Auvra or TankSync entry** (a 0.15 regression from DotSync pairing). Only a device
+  that pairs (DotSync) asks to re-authenticate; any other device goes unavailable and keeps retrying, as in v0.13.2.
+  To give it a new token, add the unit again with the new token: the existing entry takes it and keeps its entities.
 - `services.yaml` could not be read by Home Assistant's YAML loader (four descriptions with an unquoted colon, from lap
   F1), so no service description would have loaded. Quoted, and a test now loads the file with Home Assistant's own loader.
 - `display_logic.message_command` docstring said 160 bytes; the limit is 95.

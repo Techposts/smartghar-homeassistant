@@ -16,7 +16,7 @@ Test env: `/Volumes/EVM500/.hf-work/venvs/ha-test/bin/python -m pytest -q -p no:
 | 3 | DotSync rename (user-facing only) | DONE: 319 tests, ruff clean |
 | 4 | PlaySync (kind "bar", product "playsync") | DONE: light, number, select x2, event, sensor, 3 services, protocol section, 369 tests, ruff clean. Wire format invented where the brief is silent: see protocol bar section |
 | 5 | Version 0.15.0, one CHANGELOG entry, README device table | DONE: 369 tests, ruff clean |
-| 6 | Independent robustness review (voice first, then entity presentation, availability, reconnect, reauth, unload) -> `docs/notes/release-0.15-review.md`; fix only confirmed findings | todo |
+| 6 | Independent robustness review (voice first, then entity presentation, availability, reconnect, reauth, unload) -> `docs/notes/release-0.15-review.md`; fix only confirmed findings | review done; the 5 majors fixed (V1+V2+V5 4f19b82, C1 f963ca4, V4 39a5670, V3 0297a9f), 387 tests; 16 minors and V3b open |
 
 ## PlaySync contract (source: `/Volumes/SP_SSD 1TB/IoT Smart Home Devices/02-products/px1-light-game/firmware/HA-AND-APP-BRIEF.md`
 and `../v2/LINKING-AND-HA.md` section 2). No firmware exists yet: build against a fake device, mark "unverified on hardware".
