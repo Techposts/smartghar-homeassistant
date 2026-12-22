@@ -7,7 +7,10 @@ repository root). Changes from the original:
   - the satellite is a CoordinatorEntity on the existing Auvra device instead of
     a device of its own, and takes its host and port from the SmartGhar entry;
   - mute is the unit's own `mic_mute` (a switch in this integration), so the
-    Wyoming link is never paused and there is no SatelliteDevice bookkeeping;
+    Wyoming link is not paused on mute and there is no SatelliteDevice
+    bookkeeping (it is paused on teardown, as core does);
+  - a dropped link or a stop also cancels a run that has not started yet and
+    returns the state to idle (0.15 review V1, V2);
   - noise suppression / auto gain / mic volume are not ported (nothing in
     HA 2026.10.4 reads them);
   - the connect loop is gated: it does not run while a stock Wyoming config
@@ -36,11 +39,13 @@ from homeassistant.components.assist_satellite import (
     AssistSatelliteEntityDescription,
     AssistSatelliteEntityFeature,
 )
+from homeassistant.components.assist_satellite.entity import AssistSatelliteState
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.dispatcher import async_dispatcher_connect
+from homeassistant.helpers.entity import EntityPlatformState
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 from homeassistant.util.ulid import ulid_now
@@ -52,7 +57,7 @@ from wyoming.event import Event
 from wyoming.info import Describe, Info
 from wyoming.ping import Ping, Pong
 from wyoming.pipeline import PipelineStage, RunPipeline
-from wyoming.satellite import RunSatellite
+from wyoming.satellite import PauseSatellite, RunSatellite
 from wyoming.snd import Played
 from wyoming.timer import TimerCancelled, TimerFinished, TimerStarted, TimerUpdated
 from wyoming.tts import Synthesize, SynthesizeVoice
@@ -143,6 +148,10 @@ class SmartGharAssistSatellite(
         self._pipeline_error = False
         self._pipeline_ended_event = asyncio.Event()
         self._audio_queue: asyncio.Queue[bytes | None] = asyncio.Queue()
+        # The task that calls async_accept_pipeline_from_satellite. Cancelled
+        # with the pipeline on a drop, so a run that has not started yet never
+        # starts on the cut-off audio.
+        self._accept_task: asyncio.Task | None = None
 
         # For announcements
         self._ffmpeg_manager: ffmpeg.FFmpegManager | None = None
@@ -266,7 +275,13 @@ class SmartGharAssistSatellite(
         )
 
     def stop_satellite(self) -> None:
-        """Signal the satellite task to stop."""
+        """Signal the satellite task to stop.
+
+        A run in progress is cancelled here, synchronously: the queue's None alone
+        ends the audio stream normally, and the cut-off utterance would be handled
+        before run() reaches its own cleanup.
+        """
+        self._cancel_pipeline_now()
         self._audio_queue.put_nowait(None)
         self.is_running = False
 
@@ -282,6 +297,10 @@ class SmartGharAssistSatellite(
             self._is_tts_streaming = False
 
         if self._client is None:
+            if event.type == assist_pipeline.PipelineEventType.TTS_END:
+                # Nothing will play it, so no `played` event and no TTS timeout:
+                # finish the response here or the state sticks on "responding".
+                self._finish_response()
             return
 
         def send(wyoming_event: Event) -> None:
@@ -432,13 +451,52 @@ class SmartGharAssistSatellite(
                     raise
                 except Exception as err:  # noqa: BLE001
                     _LOGGER.debug("%s: %s", err.__class__.__name__, str(err))
+                    # Stop any run, and cancel it before anything else awaits:
+                    # the None alone would let the pipeline handle the cut-off
+                    # utterance as if the user had finished speaking.
                     self._audio_queue.put_nowait(None)
+                    await self._cancel_pipeline()
+                    self._finish_response()
                     await self._disconnect()
                     await self.on_restart()
         finally:
             unregister_timer_handler()
+            await self._cancel_pipeline()
+            self._finish_response()
+            # Tell the satellite to stop streaming, then close (as core does).
+            if self._client is not None:
+                with contextlib.suppress(ConnectionError, OSError):
+                    await self._client.write_event(PauseSatellite().event())
             await self._disconnect()
             _LOGGER.debug("Satellite task stopped")
+
+    @callback
+    def _cancel_pipeline_now(self) -> None:
+        """Cancel the run in progress (synchronous part) and reset its flags."""
+        for task in (self._accept_task, self._pipeline_task):
+            if task is not None and not task.done():
+                task.cancel()
+        self._is_pipeline_running = False
+        self._tts_stream_token = None
+        self._is_tts_streaming = False
+
+    async def _cancel_pipeline(self) -> None:
+        """Cancel the run in progress and wait for it to end."""
+        accept = self._accept_task
+        self._cancel_pipeline_now()
+        self._accept_task = None
+        await self._cancel_running_pipeline()
+        if accept is not None:
+            with contextlib.suppress(asyncio.CancelledError, Exception):
+                await accept
+
+    @callback
+    def _finish_response(self) -> None:
+        """Return to idle after a run that will never end on its own."""
+        if self.hass is None or self._platform_state is not EntityPlatformState.ADDED:
+            return
+        if self.state != AssistSatelliteState.IDLE:
+            self.tts_response_finished()
 
     def _register_timer_handler(self):
         device = dr.async_get(self.hass).async_get_device(
@@ -608,7 +666,7 @@ class SmartGharAssistSatellite(
         self._is_pipeline_running = True
         self._pipeline_error = False
         self._pipeline_ended_event.clear()
-        self._entry.async_create_background_task(
+        self._accept_task = self._entry.async_create_background_task(
             self.hass,
             self.async_accept_pipeline_from_satellite(
                 audio_stream=self._stt_stream(),
