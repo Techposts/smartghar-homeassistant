@@ -9,6 +9,7 @@ user confirming in the repair flow (see repairs.py).
 from __future__ import annotations
 
 import logging
+import re
 
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant, callback
@@ -39,27 +40,51 @@ def instance_prefix(hub_id: str) -> str:
     return f"auvra-{tail}" if len(tail) == 4 else ""
 
 
+_INSTANCE_RE = re.compile(r"^(auvra-[0-9a-f]{4})\.", re.IGNORECASE)
+
+
+@callback
+def stock_instance(wy: ConfigEntry) -> str:
+    """The Auvra mDNS instance in a stock Wyoming entry's unique_id, or "".
+
+    Core's zeroconf flow stores "<instance>._wyoming._tcp.local._<name>"; a
+    hand-added entry has no instance.
+    """
+    m = _INSTANCE_RE.match(wy.unique_id or "")
+    return m.group(1).lower() if m else ""
+
+
+@callback
+def _match(wy: ConfigEntry, host: str, port: int, prefix: str) -> str:
+    """How a stock entry matches this unit: "instance", "host" or ""."""
+    if wy.disabled_by is not None or wy.data.get("port") != port:
+        return ""
+    if prefix and stock_instance(wy) == prefix:
+        return "instance"
+    if wy.data.get("host") == host:
+        # Same address: it really connects to this unit, whatever unit it was
+        # made for (its own SmartGhar entry, if any, will move it back).
+        return "host"
+    return ""
+
+
 @callback
 def find_stock_wyoming(
-    hass: HomeAssistant, host: str, port: int, name: str, hub_id: str = ""
+    hass: HomeAssistant, host: str, port: int, name: str = "", hub_id: str = ""
 ) -> list[ConfigEntry]:
     """Enabled stock Wyoming entries that drive this unit.
 
-    Match: same host and port, or the same title (the satellite name HA took from
-    the unit) on the same port, or the same mDNS instance in the entry's unique_id.
-    The last two cover a stored IP that no longer matches the unit's address.
+    Match on a stable identity only: the unit's mDNS instance (auvra-xxxx) in the
+    entry's unique_id, which survives an address change and a rename, or the same
+    host and port. The display name is never used (0.15 review V4: two units
+    called "Auvra" claimed and repointed each other's entry). `name` is kept for
+    callers; it only labels the repair issue.
     """
     prefix = instance_prefix(hub_id)
-    found = []
-    for wy in hass.config_entries.async_entries(WYOMING_DOMAIN):
-        if wy.disabled_by is not None or wy.data.get("port") != port:
-            continue
-        same_host = wy.data.get("host") == host
-        same_name = bool(name) and wy.title.casefold() == name.casefold()
-        same_instance = bool(prefix) and (wy.unique_id or "").casefold().startswith(prefix)
-        if same_host or same_name or same_instance:
-            found.append(wy)
-    return found
+    return [
+        wy for wy in hass.config_entries.async_entries(WYOMING_DOMAIN)
+        if _match(wy, host, port, prefix)
+    ]
 
 
 @callback
@@ -74,8 +99,10 @@ def async_follow_stock_wyoming(
     how many entries were repointed (each is reloaded).
     """
     moved = 0
-    for wy in find_stock_wyoming(hass, host, port, name, hub_id):
-        if wy.data.get("host") == host:
+    prefix = instance_prefix(hub_id)
+    for wy in hass.config_entries.async_entries(WYOMING_DOMAIN):
+        # Only an entry made for this very unit (its mDNS instance) follows it.
+        if _match(wy, host, port, prefix) != "instance" or wy.data.get("host") == host:
             continue
         old = wy.data.get("host")
         hass.config_entries.async_update_entry(wy, data={**wy.data, "host": host})

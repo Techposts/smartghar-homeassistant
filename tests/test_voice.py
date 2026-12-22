@@ -469,3 +469,34 @@ async def test_stock_wyoming_follows_the_unit_to_a_new_address(hass, setup_auvra
     assert other.data["host"] == "192.168.0.50"  # another unit: untouched
     assert stale.entry_id in [c.args[0] for c in reload.await_args_list]
     assert find(hass, HOST, 10700, "", "auvra_b81f3fd80848") == [stale]
+
+
+async def test_two_same_named_auvras_never_claim_each_others_stock_entry(hass):
+    """0.15 review V4: the name alone never claims or repoints; the mDNS instance or host decides."""
+    from unittest.mock import AsyncMock
+
+    from custom_components.smartghar.voice_migration import async_sync_stock_wyoming
+
+    a = MockConfigEntry(domain=DOMAIN, title="Auvra", data={})
+    b = MockConfigEntry(domain=DOMAIN, title="Auvra", data={})
+    a.add_to_hass(hass)
+    b.add_to_hass(hass)
+    stock_b = _stock(hass, host="192.168.0.51", title="Auvra",
+                     unique_id="auvra-2222._wyoming._tcp.local._Auvra")
+    with patch.object(hass.config_entries, "async_reload", AsyncMock()) as reload:
+        for _ in range(3):
+            conflict_a = async_sync_stock_wyoming(hass, a, "192.168.0.50", 10700, "Auvra", "auvra_aaaaaaaa1111")
+            conflict_b = async_sync_stock_wyoming(hass, b, "192.168.0.51", 10700, "Auvra", "auvra_bbbbbbbb2222")
+            await hass.async_block_till_done()
+    assert stock_b.data["host"] == "192.168.0.51"
+    assert reload.await_count == 0
+    assert conflict_a is False
+    assert conflict_b is True
+
+
+async def test_stock_entry_without_instance_matches_on_host_only(hass):
+    """A hand-added stock entry (no mDNS instance) is this unit's only if it points at its address."""
+    _stock(hass, host="192.168.0.77", title="Auvra Bedroom", unique_id=None)
+    assert find_stock_wyoming(hass, HOST, 10700, "Auvra Bedroom", "auvra_b81f3fd80848") == []
+    here = _stock(hass, title="Kitchen", unique_id=None)
+    assert find_stock_wyoming(hass, HOST, 10700, "Auvra Bedroom", "auvra_b81f3fd80848") == [here]
