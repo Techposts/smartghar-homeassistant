@@ -500,3 +500,21 @@ async def test_stock_entry_without_instance_matches_on_host_only(hass):
     assert find_stock_wyoming(hass, HOST, 10700, "Auvra Bedroom", "auvra_b81f3fd80848") == []
     here = _stock(hass, title="Kitchen", unique_id=None)
     assert find_stock_wyoming(hass, HOST, 10700, "Auvra Bedroom", "auvra_b81f3fd80848") == [here]
+
+
+async def test_another_units_stock_entry_at_our_address_is_not_claimed(hass):
+    """V4: after an address swap, unit B's stock entry (its own instance) at A's IP is not A's."""
+    from unittest.mock import AsyncMock
+
+    from custom_components.smartghar.voice_migration import async_sync_stock_wyoming
+
+    a = MockConfigEntry(domain=DOMAIN, title="Auvra", data={})
+    a.add_to_hass(hass)
+    stock_b = _stock(hass, host="192.168.0.50", title="Auvra",
+                     unique_id="auvra-2222._wyoming._tcp.local._Auvra")
+    with patch.object(hass.config_entries, "async_reload", AsyncMock()) as reload:
+        conflict = async_sync_stock_wyoming(hass, a, "192.168.0.50", 10700, "Auvra", "auvra_aaaaaaaa1111")
+        await hass.async_block_till_done()
+    assert conflict is False
+    assert reload.await_count == 0
+    assert stock_b.data["host"] == "192.168.0.50"

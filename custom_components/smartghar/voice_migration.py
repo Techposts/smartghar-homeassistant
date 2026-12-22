@@ -59,11 +59,13 @@ def _match(wy: ConfigEntry, host: str, port: int, prefix: str) -> str:
     """How a stock entry matches this unit: "instance", "host" or ""."""
     if wy.disabled_by is not None or wy.data.get("port") != port:
         return ""
-    if prefix and stock_instance(wy) == prefix:
-        return "instance"
+    instance = stock_instance(wy)
+    if instance and prefix:
+        # Made for a known unit: only that unit claims it, even when it sits at
+        # this unit's address after an address swap (its own entry moves it).
+        return "instance" if instance == prefix else ""
     if wy.data.get("host") == host:
-        # Same address: it really connects to this unit, whatever unit it was
-        # made for (its own SmartGhar entry, if any, will move it back).
+        # No instance (added by hand), or ours is unknown: the address decides.
         return "host"
     return ""
 
