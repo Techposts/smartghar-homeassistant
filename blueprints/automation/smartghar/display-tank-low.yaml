@@ -1,7 +1,7 @@
 blueprint:
-  name: SmartGhar PixelDisplay - Tank low
+  name: SmartGhar DotSync - Tank low
   description: >
-    Shows "Tank low: 18%" on the PixelDisplay when a water level falls below
+    Shows "Tank low: 18%" on the DotSync when a water level falls below
     the level you choose. Works with a TankSync level sensor or any sensor
     that reports a percentage.
   domain: automation
@@ -11,7 +11,7 @@ blueprint:
   input:
     display:
       name: Display
-      description: Any entity of your PixelDisplay, for example its Message box.
+      description: Any entity of your DotSync, for example its Message box.
       selector:
         entity:
           filter:

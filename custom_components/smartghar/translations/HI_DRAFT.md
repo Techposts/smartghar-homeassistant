@@ -3,8 +3,8 @@
 `hi.json` has no comment header because JSON cannot carry one (and Home Assistant's translation validation rejects
 unknown keys). So this note stands in for it.
 
-The Hindi names and strings for the PixelDisplay entities, services and options (laps D to F2) were written without a
-native review. Brand names (SmartGhar, PixelDisplay, Home Assistant, Assist), units, entity ids, slot ids, service and
+The Hindi names and strings for the DotSync entities, services and options (laps D to F2) were written without a
+native review. Brand names (SmartGhar, DotSync, Home Assistant, Assist), units, entity ids, slot ids, service and
 command names, colour codes and placeholders such as `{app}` and `{help}` are deliberately kept in Latin.
 
 Anything missing from `hi.json` falls back to English (`en.json` is identical to `strings.json`).

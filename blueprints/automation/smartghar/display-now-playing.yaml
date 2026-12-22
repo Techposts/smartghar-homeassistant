@@ -1,7 +1,7 @@
 blueprint:
-  name: SmartGhar PixelDisplay - Now playing
+  name: SmartGhar DotSync - Now playing
   description: >
-    Shows the current song on the PixelDisplay as scrolling text, "Title -
+    Shows the current song on the DotSync as scrolling text, "Title -
     Artist", in plain Latin letters only. A slot holds at most 24 characters,
     so a long title is cut; a title with no Latin letters shows MUSIC. When the
     player stops the panel shows STOPPED for a minute.
@@ -16,7 +16,7 @@ blueprint:
   input:
     display:
       name: Display
-      description: Any entity of your PixelDisplay, for example its Message box.
+      description: Any entity of your DotSync, for example its Message box.
       selector:
         entity:
           filter:

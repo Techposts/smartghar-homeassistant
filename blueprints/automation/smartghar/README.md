@@ -1,6 +1,6 @@
-# SmartGhar PixelDisplay blueprints
+# SmartGhar DotSync blueprints
 
-Eight automations for the PixelDisplay (64x32 LED panel), made with the integration's own services
+Eight automations for the DotSync (64x32 LED panel), made with the integration's own services
 (`display_message`, `display_push`, `display_card`; the other two, `display_counter` and `display_command`, are for your
 own automations). Import one, pick your display, pick the entity. Nothing else is needed.
 
@@ -23,7 +23,7 @@ Home Assistant or a real display yet.
 
 1. Settings, Automations, Blueprints, Import blueprint, paste the file's URL (or copy the files to
    `config/blueprints/automation/smartghar/`).
-2. Create an automation from it. **Display** is any entity of your PixelDisplay; its Message box is the easiest to find.
+2. Create an automation from it. **Display** is any entity of your DotSync; its Message box is the easiest to find.
 3. The four push blueprints (live power, calendar, now playing, show any entity) also make the card that shows the
    value, once, when Home Assistant starts or when you press "Run actions" on the automation. A card is not made again
    afterwards, so you can edit it on the display page. Switch "Create the card" off if you made the card yourself and

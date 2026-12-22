@@ -1,7 +1,7 @@
 blueprint:
-  name: SmartGhar PixelDisplay - Door open too long
+  name: SmartGhar DotSync - Door open too long
   description: >
-    Shows "Door open 5 min" on the PixelDisplay when a door or window sensor
+    Shows "Door open 5 min" on the DotSync when a door or window sensor
     has been open longer than the minutes you choose. The name is shown in
     plain Latin letters only, up to 16 characters; leave it empty to use the
     sensor's own name.
@@ -12,7 +12,7 @@ blueprint:
   input:
     display:
       name: Display
-      description: Any entity of your PixelDisplay, for example its Message box.
+      description: Any entity of your DotSync, for example its Message box.
       selector:
         entity:
           filter:

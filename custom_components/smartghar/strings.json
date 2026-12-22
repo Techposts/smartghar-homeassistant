@@ -526,7 +526,7 @@
   "services": {
     "display_message": {
       "name": "Show a message on the display",
-      "description": "Scroll a message on a PixelDisplay. Pick any entity of the display. For plain text the display's Message text entity is enough; this service adds duration, icon, colour, repeats and priority. An urgent message interrupts any app and wakes the panel.",
+      "description": "Scroll a message on a DotSync. Pick any entity of the display. For plain text the display's Message text entity is enough; this service adds duration, icon, colour, repeats and priority. An urgent message interrupts any app and wakes the panel.",
       "fields": {
         "entity_id": {
           "name": "Display entity",

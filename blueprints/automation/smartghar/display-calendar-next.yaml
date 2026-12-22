@@ -1,7 +1,7 @@
 blueprint:
-  name: SmartGhar PixelDisplay - Next calendar event
+  name: SmartGhar DotSync - Next calendar event
   description: >
-    Shows the next event of a calendar on the PixelDisplay: the time (or the
+    Shows the next event of a calendar on the DotSync: the time (or the
     day and time when it is not today) and the title, cut at 16 characters
     and in plain Latin letters only. Updates when the calendar changes and
     every 5 minutes.
@@ -16,7 +16,7 @@ blueprint:
   input:
     display:
       name: Display
-      description: Any entity of your PixelDisplay, for example its Message box.
+      description: Any entity of your DotSync, for example its Message box.
       selector:
         entity:
           filter:

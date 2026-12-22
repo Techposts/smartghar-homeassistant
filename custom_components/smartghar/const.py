@@ -64,7 +64,7 @@ CONNECTION_USB = "usb"
 MODEL_HUB_TANKSYNC = "TankSync Hub"
 MODEL_HUB_AMBISENSE = "AmbiSense Hub"
 MODEL_HUB_AUVRA = "Auvra"
-MODEL_HUB_PIXELDISPLAY = "PixelDisplay"
+MODEL_HUB_PIXELDISPLAY = "DotSync"
 MODEL_HUB_GENERIC = "SmartGhar Hub"
 
 MODEL_TANK = "TankSync TX (Tank)"
@@ -74,7 +74,7 @@ MODEL_SWITCH = "SmartGhar Smart Switch"
 # speaker onto the hub card, whose model comes from hub_model_for_product().
 MODEL_SPEAKER = "Auvra"
 # Same rule for the display: standalone collapses it onto the hub card.
-MODEL_DISPLAY = "PixelDisplay"
+MODEL_DISPLAY = "DotSync"
 
 # Products whose /api/state carries the Auvra-shaped `voice` block.
 VOICE_PRODUCTS = ("auvra", "pixeldisplay")

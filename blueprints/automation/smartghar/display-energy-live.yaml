@@ -1,7 +1,7 @@
 blueprint:
-  name: SmartGhar PixelDisplay - Live power
+  name: SmartGhar DotSync - Live power
   description: >
-    Keeps a live power reading (watts, or kW above 1000 W) on the PixelDisplay.
+    Keeps a live power reading (watts, or kW above 1000 W) on the DotSync.
     The value is pushed when the sensor changes and again every 5 minutes, so
     the panel never shows a stale dot for a steady load.
 
@@ -16,7 +16,7 @@ blueprint:
   input:
     display:
       name: Display
-      description: Any entity of your PixelDisplay, for example its Message box.
+      description: Any entity of your DotSync, for example its Message box.
       selector:
         entity:
           filter:

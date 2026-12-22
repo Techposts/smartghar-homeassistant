@@ -181,7 +181,7 @@ class SmartGharConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                 await self.async_set_unique_id(info.get("hub_id"))
                 self._abort_if_unique_id_configured(updates={CONF_HOST: host})
                 return self.async_create_entry(
-                    title=info.get("hub_name", "PixelDisplay"),
+                    title=info.get("hub_name", "DotSync"),
                     data={CONF_HOST: host, CONF_HUB_ID: info.get("hub_id"), CONF_LOCAL_TOKEN: token},
                 )
         else:

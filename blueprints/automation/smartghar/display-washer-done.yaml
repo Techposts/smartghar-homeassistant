@@ -1,7 +1,7 @@
 blueprint:
-  name: SmartGhar PixelDisplay - Washer or dryer done
+  name: SmartGhar DotSync - Washer or dryer done
   description: >
-    Shows "Washer is done" on the PixelDisplay when a machine finishes. The
+    Shows "Washer is done" on the DotSync when a machine finishes. The
     machine counts as running when its power goes above the start level, and
     as done when the power stays below the idle level for the chosen minutes
     (so the pauses inside a wash do not count).
@@ -15,7 +15,7 @@ blueprint:
   input:
     display:
       name: Display
-      description: Any entity of your PixelDisplay, for example its Message box.
+      description: Any entity of your DotSync, for example its Message box.
       selector:
         entity:
           filter:

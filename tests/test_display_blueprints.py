@@ -93,7 +93,7 @@ def _load(name: str) -> dict:
 def test_passes_home_assistants_own_blueprint_schema(name: str) -> None:
     bp = models.Blueprint(_load(name), expected_domain=AUTOMATION_DOMAIN, schema=AUTOMATION_BLUEPRINT_SCHEMA)
     assert bp.validate() is None
-    assert bp.metadata["name"].startswith("SmartGhar PixelDisplay - ")
+    assert bp.metadata["name"].startswith("SmartGhar DotSync - ")
     assert bp.metadata["source_url"].endswith(f"/{name}")
 
 

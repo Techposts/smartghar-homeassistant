@@ -110,7 +110,7 @@ def test_placeholders_and_code_spans_survive_in_hindi() -> None:
 def test_hindi_keeps_units_and_technical_names_in_latin() -> None:
     for service in DISPLAY_SERVICES:
         text = json.dumps(HI["services"][service], ensure_ascii=False)
-        for token in ("PixelDisplay",) if service == "display_message" else ():
+        for token in ("DotSync",) if service == "display_message" else ():
             assert token in text
     push = HI["services"]["display_push"]["description"]
     assert "display_push" not in push and "slot:<id>" in push

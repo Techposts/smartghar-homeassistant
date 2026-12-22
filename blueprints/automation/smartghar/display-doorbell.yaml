@@ -1,7 +1,7 @@
 blueprint:
-  name: SmartGhar PixelDisplay - Doorbell message
+  name: SmartGhar DotSync - Doorbell message
   description: >
-    When the doorbell rings, show an urgent message on the PixelDisplay. An
+    When the doorbell rings, show an urgent message on the DotSync. An
     urgent message interrupts the running app and wakes the panel.
 
     The doorbell can be a binary sensor (rings = on) or an event entity. The
@@ -15,7 +15,7 @@ blueprint:
   input:
     display:
       name: Display
-      description: Any entity of your PixelDisplay, for example its Message box.
+      description: Any entity of your DotSync, for example its Message box.
       selector:
         entity:
           filter:

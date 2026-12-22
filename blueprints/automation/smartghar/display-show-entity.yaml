@@ -1,7 +1,7 @@
 blueprint:
-  name: SmartGhar PixelDisplay - Show any entity
+  name: SmartGhar DotSync - Show any entity
   description: >
-    Shows the state of any Home Assistant entity on the PixelDisplay: a number
+    Shows the state of any Home Assistant entity on the DotSync: a number
     with its unit, or a word such as ON. Pushed when the entity changes and
     every 5 minutes. When the unit is %, the display also gets it as a level
     (0 to 100) for a bar.
@@ -17,7 +17,7 @@ blueprint:
   input:
     display:
       name: Display
-      description: Any entity of your PixelDisplay, for example its Message box.
+      description: Any entity of your DotSync, for example its Message box.
       selector:
         entity:
           filter:

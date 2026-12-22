@@ -53,7 +53,7 @@ For details + troubleshooting, see the **[Installation page in the wiki →](htt
 - Bidirectional control: rename, capacity, LED, OTA, identify, reboot
 - Per-tank entities for level, voltage, LoRa signal, connection state, water volume, water consumed
 - HA-native `update` entity for firmware OTA
-- 2 automation blueprints (low-water-alert, refill-confirmation) — install in one click (PixelDisplay has 8 more, below)
+- 2 automation blueprints (low-water-alert, refill-confirmation) — install in one click (DotSync has 8 more, below)
 - `smartghar.refill_marker` service for manual fill logging
 - **NEW v0.8.0 — Buzzer alerts** (requires hub firmware **rx-v2.8.4+**): `switch.<hub>_buzzer_alerts` master enable, `select.<hub>_buzzer_volume` (Quiet / Standard / Loud), `smartghar.test_buzzer` service for previewing alert patterns
 - **NEW v0.8.0 — Sensor health binary sensors** (per tank, diagnostic): `binary_sensor.<hub>_tank_<n>_sensor_not_responding` (rx-v2.8.0+) and `binary_sensor.<hub>_tank_<n>_sensor_stuck` (rx-v2.8.3+) — clean automation surfaces for unhealthy ultrasonic sensors
@@ -82,7 +82,7 @@ sensitivity, listening tone, ducking, microphone mute) are entities; push to tal
 filled?" and "pause the speaker"; untick it to undo. If HA still has a stock Wyoming entry for the unit, a Repairs
 item offers to remove it. Design: `docs/design/AUVRA_VOICE_IN_HA.md`.
 
-### PixelDisplay (64x32 LED panel, unverified on hardware)
+### DotSync (64x32 LED panel, unverified on hardware)
 
 Entities, a message box, services (`display_message`, `display_push`, `display_card`, `display_counter`,
 `display_command`, `display_clear`), bus events from the display's events ring, data feeds and, in the options, the

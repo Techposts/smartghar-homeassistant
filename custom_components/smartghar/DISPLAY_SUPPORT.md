@@ -1,6 +1,6 @@
-# PixelDisplay support (branch feat/pixeldisplay; lap F1 and F2 additions at the end)
+# DotSync support (branch feat/pixeldisplay; lap F1 and F2 additions at the end)
 
-Everything here is written to `DISPLAY_API_SPEC.md` draft 2 (PixelDisplay repo, `hardware/modular/`). **No display
+Everything here is written to `DISPLAY_API_SPEC.md` draft 2 (DotSync repo, `hardware/modular/`). **No display
 firmware exists yet, so all of it is unverified on hardware.** The tests mock the HTTP layer with payloads built from the
 spec, not captured from a unit.
 
