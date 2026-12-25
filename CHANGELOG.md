@@ -2,6 +2,23 @@
 
 All notable changes to the SmartGhar Home Assistant integration. Versions follow [SemVer](https://semver.org).
 
+## v0.13.3 — a voice can no longer start the pump
+
+### Security
+
+- **The pump switch is taken out of voice control (Assist).** Home Assistant shows every switch to its voice assistant
+  by default, so "turn on the pump", a television or an assistant's mistake could start a water pump, and a pump started
+  that way does not stop when the tank is full or its reading is lost. All earlier versions are affected, with Wi-Fi and
+  USB hubs.
+- **At the update** this is done once for the pumps you already have, and for every new pump. Dashboards, automations, the
+  hub's own rules and the switch itself do not change.
+- **"Turn off the pump" by voice stops working too**, because Home Assistant cannot allow only one direction. Use the
+  dashboard, the app, the hub's page or the button on the switch. Version 0.15 adds a stop that voice can use.
+- **If you want it back**, expose the switch again under Settings > Voice assistants > Expose. That choice is kept. Then
+  anything that is heard can start the pump.
+- **Check your own** scripts, scenes, groups and automations that start the pump, and pumps you share with Alexa or
+  Google. This update does not change those.
+
 ## v0.13.2 — one-tap install
 
 ### Changed

@@ -26,6 +26,7 @@ from .const import (
     DOMAIN,
 )
 from .coordinator import SmartGharCoordinator
+from .pump_voice import async_forget_pumps
 from .speaker_logic import capabilities
 
 _LOGGER = logging.getLogger(__name__)
@@ -219,6 +220,11 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     coordinator.start_ws()
 
     return True
+
+
+async def async_remove_entry(hass: HomeAssistant, entry: ConfigEntry) -> None:
+    """A pump added again later is taken out of Assist again."""
+    await async_forget_pumps(hass, entry.entry_id)
 
 
 async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:

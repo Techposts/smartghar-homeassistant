@@ -33,6 +33,7 @@ from .const import (
     DOMAIN,
     MODEL_SPEAKER,
 )
+from .pump_voice import async_keep_pump_out_of_voice
 from .serial_entity import SmartGharSerialNodeEntity, async_add_serial_nodes
 from .speaker_entity import SmartGharSpeakerConfigEntity, speaker_ids_with
 from .speaker_logic import CAP_EQ
@@ -145,6 +146,10 @@ class SmartGharPumpRelay(CoordinatorEntity[SmartGharCoordinator], SwitchEntity):
         # Commanded state shown until the switch confirms (or the deadline).
         self._pending: bool | None = None
         self._confirm_task: asyncio.Task | None = None
+
+    async def async_added_to_hass(self) -> None:
+        await async_keep_pump_out_of_voice(self)
+        await super().async_added_to_hass()
 
     @property
     def _sw(self) -> dict[str, Any] | None:
@@ -353,6 +358,10 @@ class SmartGharSerialPumpSwitch(SmartGharSerialNodeEntity, SwitchEntity):
         super().__init__(coordinator, node_id)
         hub_id = coordinator.hub.get("device_id", "unknown")
         self._attr_unique_id = f"{hub_id}-node{node_id}-relay"
+
+    async def async_added_to_hass(self) -> None:
+        await async_keep_pump_out_of_voice(self)
+        await super().async_added_to_hass()
 
     @property
     def is_on(self) -> bool | None:
