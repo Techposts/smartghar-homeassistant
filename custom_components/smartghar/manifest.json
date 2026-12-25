@@ -16,7 +16,7 @@
   "requirements": [
     "pyserial-asyncio-fast==0.16"
   ],
-  "version": "0.13.2",
+  "version": "0.13.3",
   "zeroconf": [
     "_smartghar._tcp.local."
   ]
