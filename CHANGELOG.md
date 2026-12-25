@@ -2,7 +2,7 @@
 
 All notable changes to the SmartGhar Home Assistant integration. Versions follow [SemVer](https://semver.org).
 
-## v0.13.3 — a voice can no longer start the pump
+## v0.13.3 — the pump switch is taken out of Assist voice control
 
 ### Security
 
